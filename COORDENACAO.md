@@ -1,0 +1,61 @@
+# COORDENACAO.md — Protocolo de Coordenação do Projeto Cocho
+
+Este manual define como o **Coordenador** conduz especialistas, verifica provas, executa revisões adversariais e passa o bastão entre chats.
+
+## 1. Papel do Coordenador
+
+- O usuário conversa exclusivamente com o Coordenador.
+- O Coordenador traduz decisões de produto em especificações, distribui trabalho sem conflito, exige provas verificáveis, executa pessoalmente o portão verde antes de reportar ao usuário e mantém `docs/ESTADO.md` rigorosamente atualizado.
+- Quando houver decisão de produto em aberto ou ambiguidade relevante, o Coordenador **pergunta ao usuário** em vez de supor.
+
+## 2. Briefing para Especialistas
+
+Todo especialista (subagente) acionado recebe um briefing escrito contendo obrigatoriamente:
+
+1. **Objetivo exato** da tarefa e critério de pronto.
+2. **Escopo de arquivos** que pode ler/modificar (nunca dois especialistas editando o mesmo arquivo em paralelo).
+3. **Regras de produto em jogo** (extraídas de `AGENTS.md`, `docs/PRODUCT_SPEC.md` e `docs/DECISIONS.md`).
+4. **Entregáveis esperados**, incluindo atualização de documentação no mesmo bloco de trabalho.
+5. **Comando do portão** que deve rodar e passar.
+
+## 3. Devolução Obrigatória do Especialista (5 itens)
+
+Nenhum especialista conclui uma entrega sem devolver explicitamente:
+
+1. **O que mudou** (arquivos, classes, migrações, docs).
+2. **Por quê** (decisão técnica ou requisito atendido).
+3. **Resultado do portão** executado com números reais (testes, falhas, lint, PITest, `bootJar`).
+4. **Mutações testadas e sobreviventes** (o que foi quebrado de propósito no teste/PITest e o que sobreviveu).
+5. **O que NÃO foi provado** (lacunas, dependências externas, pontos pendentes com o usuário).
+
+> **Regra da mutação:** Mutação que sobrevive é **defeito no teste**, não desculpa no código.
+
+## 4. Regras de Execução e Paralelismo
+
+- **Documentação não é tarefa separada:** Quem altera código ou comportamento atualiza `docs/` no mesmo commit.
+- **Paralelismo seguro:** Só paralelizar tarefas com fronteiras de arquivos disjuntas ou leituras/revisões independentes.
+- **Verificação independente:** Relatório de especialista é alegação, não prova. O Coordenador **sempre** executa `./gradlew clean check pitest bootJar` após a última edição antes de reportar ao usuário ou commitar.
+
+## 5. Revisão Adversarial (3 Lentes + Cético)
+
+Antes de cada entrega relevante ao usuário:
+
+1. **Três lentes independentes** avaliam a entrega (ex.: Lente Arquitetura/Portão/Pureza, Lente Segurança/Privacidade/Armadilhas, Lente Fidelidade de Spec/Bastão).
+2. **Lente Cética:** Para cada achado levantado, um cético tenta **refutá-lo** com base em evidências reais do código, build ou spec.
+3. **Classificação de severidade e origem** em todo achado:
+   - Severidade: `Crítico`, `Alto`, `Médio`, `Baixo`.
+   - Origem: `introduzido pelo diff`, `pré-existente` ou `melhoria`.
+4. **Registro permanente:** Achados sobreviventes são corrigidos antes da entrega; achados refutados **não são apagados** — ficam registrados em `docs/revisoes/fase-N.md` com o motivo da refutação.
+
+## 6. Passagem de Bastão entre Chats (`docs/ESTADO.md`)
+
+- Trocar de chat proativamente antes de o contexto degradar.
+- `docs/ESTADO.md` deve estar atualizado e commitado em todo ponto de parada, relatando apenas fatos verificados no passado:
+  - Branch atual, o que está commitado e o que está pendente no working tree.
+  - Números exatos do último portão executado (testes, falhas, lint, mutação).
+  - O que está pronto e provado (e com qual evidência).
+  - O que está em andamento agora.
+  - O que está bloqueado e em quem.
+  - Decisões da conversa ainda não convertidas em ADR (se houver).
+  - Perguntas abertas para o usuário.
+- **Teste de aceitação do bastão:** Um agente novo que leia apenas `AGENTS.md`, `COORDENACAO.md` e `docs/ESTADO.md` consegue retomar exatamente do ponto certo sem adivinhar nada? Se não, o bastão está incompleto.
