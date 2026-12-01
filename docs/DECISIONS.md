@@ -53,6 +53,7 @@ Decisões arquiteturais e de produto numeradas e imutáveis. Quando uma decisão
   - Exigir o comando único `./gradlew clean check pitest bootJar` verde antes de todo commit.
   - Configurar **Spotless** (`palantirJavaFormat`) e **Checkstyle** (`maxWarnings = 0`, `maxErrors = 0`) sem desligar regras para mascarar achados.
   - Configurar **PITest** no módulo `domain` com grupo de mutadores `STRONGER` e piso mínimo (`mutationThreshold`) de **90%**, registrando o baseline exato medido na Fase 0 (**17 mutações geradas, 17 mortas — 100%, test strength 100%**) em `docs/ESTADO.md` e proibindo qualquer redução futura desse limite.
+- **Adendo (2026-12-01 — Fase 1):** Com o amadurecimento da suíte matemática no módulo `domain`, o piso mínimo (`mutationThreshold`) em `domain/build.gradle.kts` foi elevado de **90%** para **95%** (nunca podendo ser reduzido).
 - **Alternativas descartadas:** Rodar apenas testes unitários antes do commit; usar apenas cobertura de linha (JaCoCo) sem mutação.
 - **Consequências:** Commits só avançam com prova completa de compilação, formatação, lint, testes unitários, migração em Postgres real, mutação e empacotamento.
 
@@ -73,14 +74,15 @@ Decisões arquiteturais e de produto numeradas e imutáveis. Quando uma decisão
 
 ## ADR-006: Métricas de consumo por peso configuráveis pelo vendedor com padrões editáveis e rastreabilidade
 
-- **Status:** Aceito *(escopo confirmado: loja por produto/categoria com sobrescrita por cliente/lote)*
+- **Status:** Aceito *(com adendo em 2026-12-01)*
 - **Data:** 2026-11-30
-- **Contexto:** Na abertura do projeto, o usuário acrescentou a ressalva de que o vendedor precisa poder definir quanto o animal consome de acordo com o peso, com o cálculo baseado nessas métricas do vendedor, mantendo um valor padrão para cada variável e permitindo que o vendedor altere esses parâmetros. Na abertura da Fase 1, confirmou-se também a permissão de sobrescrita no cliente.
+- **Contexto:** Na abertura do projeto, o usuário acrescentou a ressalva de que o vendedor precisa poder definir quanto o animal consome de acordo com o peso, com o cálculo baseado nessas métricas do vendedor, mantendo um valor padrão para cada variável e permitindo que o vendedor altere esses parâmetros.
 - **Decisão:**
   - Modelar parâmetros configuráveis de consumo em função do peso vivo (ex.: percentual de peso vivo, faixas/fatores por peso, GMD padrão, faixas de consumo livre e fator sazonal águas/seca), com **valores padrão explícitos e editáveis** para cada variável.
-  - Aplicar a hierarquia explícita de honestidade: `Medido (conferência física) > Sobrescrito/Declarado no cliente/lote > Métrica da loja (produto/categoria) > Padrão de referência (explicitamente aceito)`. Nunca aplicar valor padrão por fallback silencioso sem confirmação prévia quando não houver taxa declarada/configurada (§2.3).
+  - Aplicar a hierarquia explícita de honestidade: `Medido (conferência física) > Declarado no lote > Métrica configurada pelo vendedor > Padrão de referência (explicitamente aceito)`. Nunca aplicar valor padrão por fallback silencioso sem confirmação prévia quando não houver taxa declarada/configurada (§2.3).
   - Tratar alterações nas métricas do vendedor de forma **versionada e append-only** (como evento/versão), para que projeções passadas permaneçam auditáveis com a regra vigente na época.
-  - Exibir na projeção e nos avisos exatamente qual origem (`padrão`, `métrica do vendedor`, `sobrescrito no cliente/declarado` ou `medido`) e versão sustentam o resultado.
+  - Exibir na projeção e nos avisos exatamente qual origem (`padrão`, `métrica do vendedor`, `declarado` ou `medido`) e versão sustentam o resultado.
+- **Adendo (2026-12-01 — Fase 1):** Em resposta às definições do usuário (#9 e #3), fica confirmado o escopo na loja por produto/categoria com permissão de **sobrescrita por cliente/lote** (`CLIENT_OVERRIDE`), com autoria (`EventAuthor`) e data de vigência (`effectiveDate`). Uma métrica `SELLER_METRIC` ou `CLIENT_OVERRIDE` criada **após** uma conferência física antiga entra em vigor a partir da sua `effectiveDate`, sem reinterpretar retroativamente conferências passadas.
 - **Alternativas descartadas:** Embutir taxas de consumo fixas em código ou sobrescrever parâmetros antigos sem versionamento.
 - **Consequências:** Respeita a realidade prática de diferentes produtos e vendedores sem violar os princípios de honestidade e imutabilidade histórica (§2).
 
@@ -104,7 +106,7 @@ Decisões arquiteturais e de produto numeradas e imutáveis. Quando uma decisão
 
 - **Status:** Aceito
 - **Data:** 2026-12-01
-- **Contexto:** Exibir `12,4 sacos` de 30 kg ou truncar para `12 sacos` mascara massa real de estoque e quebra a honestidade dos números (§8).
+- **Contexto:** Exibir `12,4 sacos` de 30 kg ou truncar para `12 sacos` mascara massa real de estoque e quebra a honestidade dos números (§7 do `AGENTS.md`).
 - **Decisão:**
   - Decompor qualquer `Mass` (em gramas inteiros `long`) relativa a uma `PackagingUnit` (`unitGrams > 0`) por divisão euclidiana exata: `wholeUnits = grams / unitGrams` e `remainderGrams = grams % unitGrams`.
   - Exibir o restante em quilogramas exatos quando múltiplo de 1.000 g (ex.: `12 sacos e 12 kg`), com separador decimal apenas na apresentação quando houver fração sub-quilograma (ex.: `12 sacos e 12,5 kg` ou `500 g`), sem nunca truncar saldo positivo para zero nem usar `double` no armazenamento ou cálculo.
