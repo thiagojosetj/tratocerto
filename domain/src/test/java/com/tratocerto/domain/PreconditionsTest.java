@@ -1,4 +1,4 @@
-package com.cocho.domain;
+package com.tratocerto.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +18,7 @@ class PreconditionsTest {
 
     @Test
     void requireNonBlankReturnsValueWhenValidAndRejectsNullEmptyOrWhitespace() {
-        assertEquals("cocho", Preconditions.requireNonBlank("cocho", "name"));
+        assertEquals("tratocerto", Preconditions.requireNonBlank("tratocerto", "name"));
 
         IllegalArgumentException nullEx =
                 assertThrows(IllegalArgumentException.class, () -> Preconditions.requireNonBlank(null, "name"));

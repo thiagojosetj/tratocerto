@@ -1,15 +1,15 @@
-# PRODUCT_SPEC.md — Especificação de Produto do Cocho
+# PRODUCT_SPEC.md — Especificação de Produto do TratoCerto
 
 > Documento vivo de produto. Contém apenas requisitos já definidos pelo usuário e decisões explícitas.
-> Suposições sobre perguntas abertas da Fase 0 são proibidas.
+> Suposições sobre definições pendentes são proibidas.
 
 ## 1. O Problema
 
-Produtores rurais compram ração, sal mineral e suplemento para o gado sem visibilidade confiável de quando o estoque vai terminar. O estoque zera de surpresa, o gado fica sem suplemento e o vendedor perde o momento certo de reabastecer o cliente.
+Produtores rurais compram ração, sal mineral, proteinado, concentrado, núcleo e silagem para o gado sem visibilidade confiável de quando o estoque vai terminar. O estoque zera de surpresa, o gado fica sem suplemento e o vendedor perde o momento certo de reabastecer o cliente.
 
 **Solução:** Calcular por quanto tempo o estoque entregue ao produtor vai durar, considerando crescimento do rebanho e regras de consumo, e gerar avisos antecipados no ponto de reposição.
 
-### 1.1 O que o Cocho NÃO faz
+### 1.1 O que o TratoCerto NÃO faz
 
 - Emissão de nota fiscal, financeiro, boleto ou cobrança.
 - Formulação de dieta nutricional (não recomenda formulação; projeta o consumo configurado/declarado).
@@ -48,10 +48,14 @@ Para suplementos de consumo livre (ex.: sal mineral, proteico), a projeção cal
 - **Valores padrão editáveis:** Cada variável da fórmula/tabela de consumo possui um **valor padrão de referência** sugerido, que o vendedor pode **aceitar explicitamente**, **alterar** ou **restaurar**. Em coerência com o §2.3, valores padrão **nunca** entram em cálculo por fallback silencioso: se nenhuma métrica do vendedor foi configurada/aceita nem houve declaração no lote, o sistema solicita a informação antes de gerar projeção.
 - **Cálculo guiado pelas métricas do vendedor:** Quando não há taxa específica declarada no lote nem taxa medida por conferência física, o motor de projeção utiliza as métricas configuradas (ou explicitamente aceitas) pelo vendedor para derivar `consumo(d)` a partir do peso do lote.
 - **Rastreabilidade e honestidade (§2.3 e §2.6):**
-  - Hierarquia explícita de origem: `Medido (conferência física) > Declarado no lote > Métrica configurada pelo vendedor > Padrão de referência (explicitamente aceito)`.
+  - Hierarquia explícita de origem: `Medido (conferência física) > Sobrescrito/Declarado no cliente/lote > Métrica da loja (produto/categoria) > Padrão de referência (explicitamente aceito)`.
   - A tela e o aviso informam qual origem e qual versão de regra sustentam o número exibido.
   - Alterações do vendedor geram **nova versão** de configuração (append-only), preservando o histórico do que estava vigente em projeções passadas.
-- **Detalhe pendente de confirmação com o usuário:** se as métricas do vendedor valem por produto/categoria para toda a loja ou se também permitem ajuste fino por cliente/lote (ver §7).
+  - Escopo definido pelo usuário: métricas configuradas na loja por produto/categoria, com permissão explícita de **sobrescrita por cliente/lote** (ver ADR-006 e ADR-007).
+- **Três regimes de consumo cobertos (para abranger sal mineral, proteinado, ração, concentrado, núcleo e silagem/volumoso):**
+  1. **Proporcional ao peso vivo (`% PV/dia` ou `g/kg PV/dia`)** com declaração explícita de base (`Matéria Natural` vs `Matéria Seca`).
+  2. **Dose fixa por cabeça/dia (`g/cab/dia`)**.
+  3. **Consumo livre (`ad libitum`)**, sempre em faixa `mín–máx` com suporte a transição sazonal águas × seca.
 
 ### 3.4 Ponto de reposição
 
@@ -59,13 +63,13 @@ O aviso de reposição dispara quando:
 
 `dias_restantes <= prazo_de_entrega + folga_de_seguranca`
 
-Ambos os prazos são dados configuráveis por cliente e produto, nunca constantes em código. A visão principal do vendedor é a **fila ordenada pela data de reposição**.
+Ambos os prazos são dados configuráveis por cliente e produto, nunca constantes em código (serão calibrados na prática após conversa com o parceiro/tio do usuário). A visão principal do vendedor é a **fila ordenada pela data de reposição**.
 
 ### 3.5 Unidades e precisão
 
 - Estoque interno armazenado exclusivamente em **gramas inteiros (`long`)**.
 - Conversão na borda para a unidade de compra do cliente (saco de 30 kg/40 kg, big bag de 500 kg/1000 kg, granel em tonelada).
-- Regra de arredondamento e exibição de fracionado (ex.: `12 sacos e 12 kg`) será formalizada em ADR específico antes da Fase 1/3.
+- Decomposição e exibição exata de embalagens definidas no **ADR-008** (`wholeUnits` + `remainderGrams`, ex.: `12 sacos e 12 kg`).
 
 ## 4. Entrada Quase Zero
 
@@ -94,16 +98,21 @@ Ambos os prazos são dados configuráveis por cliente e produto, nunca constante
 8. Arredondamento consistente de embalagens.
 9. Conferência maior que o projetado sem compra gera inconsistência visível.
 
-## 7. Perguntas em Aberto (Bloqueiam início da Fase 1)
+## 7. Decisões de Produto Fechadas na Abertura da Fase 1
 
-As 8 perguntas do prompt inicial (e o detalhe de escopo da ressalva do vendedor) permanecem **sem suposição** aguardando resposta do usuário:
+As 9 definições que aguardavam resposta do usuário foram confirmadas e formalizadas nos ADRs 007–010:
 
-1. Projeto para uma **loja de ração real** (com cliente e prazo) ou **projeto de portfólio**?
-2. **Uma loja ou várias?** (Impacto de multi-inquilino real desde a modelagem.)
-3. **Quem digita:** o vendedor, o produtor ou os dois?
-4. **O produtor terá acesso**, ou só o vendedor vê?
-5. **Quais produtos entram:** só sal mineral e proteico, ou também ração, concentrado, silagem, núcleo?
-6. **Qual o prazo de entrega típico** da loja e a folga de segurança usada na prática?
-7. **Onde vai rodar**, e qual o orçamento mensal máximo?
-8. **O nome:** `Cocho` é definitivo ou provisório?
-9. *(Sobre a ressalva do vendedor)* As métricas configuráveis de consumo por peso do vendedor devem valer por **produto/categoria** na loja inteira, ou também permitir **sobrescrita por cliente/lote**?
+1. **Finalidade:** Projeto de **portfólio com rigor de produção**, com previsão de validação prática junto ao tio do usuário que atua no setor.
+2. **Escopo de loja:** **Uma única loja** (*single-store*), com isolamento estrito entre clientes/produtores (`HTTP 404`).
+3. **Entrada dupla com autoria (ADR-009):** Vendedor lança vendas/entregas e métricas; produtor lança eventos de rebanho, conferência física e consentimento LGPD; tudo em linha do tempo append-only sem sobrescrita silenciosa.
+4. **Visões separadas por papel (ADR-009):** Área do produtor (programação de estoque e conferência) e área do vendedor (fila de reposição, vendas e métricas), isoladas por autenticação/papel.
+5. **Amplitude de produtos:** Cobertura dos três regimes de consumo (proporcional ao peso vivo com base MN/MS, dose fixa por cabeça e consumo livre `ad libitum`), atendendo sal mineral, proteinado, ração, concentrado, núcleo e silagem/volumoso.
+6. **Prazos de entrega e folga:** Modelados como dados configuráveis por cliente e produto; valores típicos reais serão alinhados com o tio do usuário antes de operação real.
+7. **Hospedagem alvo (ADR-010):** Sistema preparado para VPS Linux com Docker e proxy HTTPS (compatível com Hostinger KVM 2 ou Hetzner), contratada somente na etapa de deploy.
+8. **Nome definitivo:** **`TratoCerto`** (substituindo o nome provisório *Cocho*).
+9. **Escopo das métricas do vendedor (ADR-006 / ADR-007):** Configuráveis por produto/categoria na loja, com permissão explícita de **sobrescrita por cliente/lote**.
+
+### Pontos a Calibrar Futuramente (Não bloqueiam a Fase 1)
+
+- Valores numéricos padrão de prazo de entrega típico da loja e folga de segurança (a alinhar com o tio do usuário antes do uso real).
+- Catálogo específico inicial de produtos e marcas da loja na Fase 3.

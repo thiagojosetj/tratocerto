@@ -1,14 +1,14 @@
-package com.cocho.app;
+package com.tratocerto.app;
 
-import com.cocho.domain.BusinessTime;
+import com.tratocerto.domain.BusinessTime;
 import java.time.Clock;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
-/** Ponto de entrada da aplicação web e persistência do Cocho. */
+/** Ponto de entrada da aplicação web e persistência do TratoCerto. */
 @SpringBootApplication
-public class CochoApplication {
+public class TratoCertoApplication {
 
     /**
      * Inicializa o contexto Spring Boot da aplicação.
@@ -16,7 +16,7 @@ public class CochoApplication {
      * @param args argumentos de linha de comando
      */
     public static void main(String[] args) {
-        SpringApplication.run(CochoApplication.class, args);
+        SpringApplication.run(TratoCertoApplication.class, args);
     }
 
     /**

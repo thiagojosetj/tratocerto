@@ -1,11 +1,11 @@
-# AGENTS.md — Constituição do Projeto Cocho
+# AGENTS.md — Constituição do Projeto TratoCerto
 
-Este documento define as regras inegociáveis do repositório **Cocho**. Todo agente (Coordenador ou especialista) deve ler e cumprir estas regras antes de propor ou editar qualquer arquivo.
+Este documento define as regras inegociáveis do repositório **TratoCerto** (nome de trabalho inicial: *Cocho*). Todo agente (Coordenador ou especialista) deve ler e cumprir estas regras antes de propor ou editar qualquer arquivo.
 
 ## 1. Propósito e Limites do Produto
 
 - **Objetivo único:** Calcular quanto tempo o estoque de suplemento/ração comprado pelo produtor rural vai durar e avisar vendedor e produtor com antecedência suficiente para reabastecer antes de zerar.
-- **O que o Cocho NÃO é** (proibido implementar sem pedido explícito e ADR):
+- **O que o TratoCerto NÃO é** (proibido implementar sem pedido explícito e ADR):
   - Não é sistema de nota fiscal, financeiro, boleto ou cobrança.
   - Não é formulador de dieta nutricional (projeta o consumo informado/configurado, não prescreve dieta).
   - Não é rastreabilidade individual de rebanho, controle sanitário/vacina ou pesagem individual.

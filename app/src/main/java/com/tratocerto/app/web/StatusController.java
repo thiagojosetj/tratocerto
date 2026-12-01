@@ -1,6 +1,6 @@
-package com.cocho.app.web;
+package com.tratocerto.app.web;
 
-import com.cocho.domain.BusinessTime;
+import com.tratocerto.domain.BusinessTime;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;

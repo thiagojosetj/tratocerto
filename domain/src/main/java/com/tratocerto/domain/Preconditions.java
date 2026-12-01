@@ -1,4 +1,4 @@
-package com.cocho.domain;
+package com.tratocerto.domain;
 
 /** Guardas puros de validação de argumentos para o módulo de domínio. */
 public final class Preconditions {

@@ -1,10 +1,10 @@
-package com.cocho.domain;
+package com.tratocerto.domain;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
-/** Relógio e fuso de negócio canônicos do Cocho ({@code America/Sao_Paulo}). */
+/** Relógio e fuso de negócio canônicos do TratoCerto ({@code America/Sao_Paulo}). */
 public final class BusinessTime {
 
     /** Fuso horário oficial de negócio adotado para virada de dia e projeções. */

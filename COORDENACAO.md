@@ -1,4 +1,4 @@
-# COORDENACAO.md — Protocolo de Coordenação do Projeto Cocho
+# COORDENACAO.md — Protocolo de Coordenação do Projeto TratoCerto
 
 Este manual define como o **Coordenador** conduz especialistas, verifica provas, executa revisões adversariais e passa o bastão entre chats.
 

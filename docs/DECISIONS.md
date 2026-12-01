@@ -73,21 +73,74 @@ Decisões arquiteturais e de produto numeradas e imutáveis. Quando uma decisão
 
 ## ADR-006: Métricas de consumo por peso configuráveis pelo vendedor com padrões editáveis e rastreabilidade
 
-- **Status:** Aceito *(escopo global vs por cliente/lote a detalhar após respostas da Fase 0/1)*
+- **Status:** Aceito *(escopo confirmado: loja por produto/categoria com sobrescrita por cliente/lote)*
 - **Data:** 2026-11-30
-- **Contexto:** Na abertura do projeto, o usuário acrescentou a ressalva de que o vendedor precisa poder definir quanto o animal consome de acordo com o peso, com o cálculo baseado nessas métricas do vendedor, mantendo um valor padrão para cada variável e permitindo que o vendedor altere esses parâmetros.
+- **Contexto:** Na abertura do projeto, o usuário acrescentou a ressalva de que o vendedor precisa poder definir quanto o animal consome de acordo com o peso, com o cálculo baseado nessas métricas do vendedor, mantendo um valor padrão para cada variável e permitindo que o vendedor altere esses parâmetros. Na abertura da Fase 1, confirmou-se também a permissão de sobrescrita no cliente.
 - **Decisão:**
   - Modelar parâmetros configuráveis de consumo em função do peso vivo (ex.: percentual de peso vivo, faixas/fatores por peso, GMD padrão, faixas de consumo livre e fator sazonal águas/seca), com **valores padrão explícitos e editáveis** para cada variável.
-  - Aplicar a hierarquia explícita de honestidade: `Medido (conferência física) > Declarado no lote > Métrica configurada pelo vendedor > Padrão de referência (explicitamente aceito)`. Nunca aplicar valor padrão por fallback silencioso sem confirmação prévia quando não houver taxa declarada/configurada (§2.3).
+  - Aplicar a hierarquia explícita de honestidade: `Medido (conferência física) > Sobrescrito/Declarado no cliente/lote > Métrica da loja (produto/categoria) > Padrão de referência (explicitamente aceito)`. Nunca aplicar valor padrão por fallback silencioso sem confirmação prévia quando não houver taxa declarada/configurada (§2.3).
   - Tratar alterações nas métricas do vendedor de forma **versionada e append-only** (como evento/versão), para que projeções passadas permaneçam auditáveis com a regra vigente na época.
-  - Exibir na projeção e nos avisos exatamente qual origem (`padrão`, `métrica do vendedor`, `declarado` ou `medido`) e versão sustentam o resultado.
+  - Exibir na projeção e nos avisos exatamente qual origem (`padrão`, `métrica do vendedor`, `sobrescrito no cliente/declarado` ou `medido`) e versão sustentam o resultado.
 - **Alternativas descartadas:** Embutir taxas de consumo fixas em código ou sobrescrever parâmetros antigos sem versionamento.
 - **Consequências:** Respeita a realidade prática de diferentes produtos e vendedores sem violar os princípios de honestidade e imutabilidade histórica (§2).
 
 ---
 
+## ADR-007: Nome definitivo TratoCerto e modelo single-store com foco de portfólio e validação prática
+
+- **Status:** Aceito
+- **Data:** 2026-12-01
+- **Contexto:** O nome `Cocho` era provisório e havia duas decisões de escopo em aberto (portfólio vs loja real imediata; uma loja vs multi-inquilino).
+- **Decisão:**
+  - Adotar **`TratoCerto`** como nome definitivo do produto, pacotes (`com.tratocerto.*`), artefatos e configurações (`TRATOCERTO_DB_*`).
+  - Modelar para **uma única loja** (*single-store*), mantendo nível de qualidade de produção para portfólio e validação prática futura com cliente real do ramo agropecuário.
+  - Preservar isolamento rigoroso entre produtores/clientes da loja (acesso cruzado sempre retorna **HTTP 404**).
+- **Alternativas descartadas:** Multi-inquilino SaaS entre múltiplas lojas desde a Fase 1; manter nome provisório em código até fases tardias.
+- **Consequências:** Reduz complexidade acidental de multi-tenancy de loja sem sacrificar a segurança entre produtores nem a clareza de código de portfólio.
+
+---
+
+## ADR-008: Decomposição e exibição exata de embalagens por divisão euclidiana em gramas inteiros
+
+- **Status:** Aceito
+- **Data:** 2026-12-01
+- **Contexto:** Exibir `12,4 sacos` de 30 kg ou truncar para `12 sacos` mascara massa real de estoque e quebra a honestidade dos números (§8).
+- **Decisão:**
+  - Decompor qualquer `Mass` (em gramas inteiros `long`) relativa a uma `PackagingUnit` (`unitGrams > 0`) por divisão euclidiana exata: `wholeUnits = grams / unitGrams` e `remainderGrams = grams % unitGrams`.
+  - Exibir o restante em quilogramas exatos quando múltiplo de 1.000 g (ex.: `12 sacos e 12 kg`), com separador decimal apenas na apresentação quando houver fração sub-quilograma (ex.: `12 sacos e 12,5 kg` ou `500 g`), sem nunca truncar saldo positivo para zero nem usar `double` no armazenamento ou cálculo.
+- **Alternativas descartadas:** Arredondamento comercial para inteiro mais próximo; exibição fracionária decimal de sacos (`12,4 sacos`).
+- **Consequências:** Consistência exata entre módulo `domain`, telas SSR, relatórios e avisos.
+
+---
+
+## ADR-009: Entrada dupla (vendedor e produtor) com autoria explícita, áreas por papel e consentimento LGPD
+
+- **Status:** Aceito
+- **Data:** 2026-12-01
+- **Contexto:** O usuário confirmou o desejo de ter áreas separadas para vendedor e produtor e permitir que ambos registrem informações relevantes sem gerar conflitos nem vazamento entre clientes.
+- **Decisão:**
+  - Todo evento de estoque e rebanho carrega autoria explícita (`SELLER` ou `PRODUCER`) em histórico append-only (nunca sobrescrevendo silenciosamente entradas do outro ator).
+  - Na camada web (Fases 2–4), implementar autenticação via Spring Security com papéis distintos (`ROLE_SELLER` e `ROLE_PRODUCER`), separando a área operacional do vendedor da área de programação/conferência do produtor (nunca apenas abas visuais no mesmo contexto sem controle de autorização).
+  - A visibilidade do vendedor sobre projeções/estoques alimentados pelo produtor respeitará consentimento LGPD explícito e revogável pelo produtor (a detalhar no esquema da Fase 2).
+- **Alternativas descartadas:** Sistema somente para vendedor; abas na mesma interface sem autenticação e separação de papéis.
+- **Consequências:** Permite uso autônomo pelo vendedor ou colaborativo com o produtor mantendo rastreabilidade total e segurança por papel.
+
+---
+
+## ADR-010: Alvo de implantação em VPS Linux com Docker e proxy HTTPS
+
+- **Status:** Aceito
+- **Data:** 2026-12-01
+- **Contexto:** O usuário busca custo previsível e possibilidade de hospedar outros projetos pessoais junto com a aplicação Java 21 + PostgreSQL.
+- **Decisão:**
+  - Preparar o empacotamento e a operação (a partir das fases de endurecimento/deploy) para **VPS Linux com Docker** (compatível com Hostinger KVM 2 — 8 GB RAM / 2 vCPU — ou Hetzner Cloud), com proxy reverso HTTPS (ex.: Caddy) servindo múltiplas aplicações por subdomínio.
+  - Não provisionar nem contratar VPS durante as Fases 1–2; desenvolvimento e portão seguem 100% locais com Docker/Testcontainers.
+- **Alternativas descartadas:** Hospedagem compartilhada PHP (incompatível com JVM/Postgres); PaaS gerenciado caro por serviço.
+- **Consequências:** Arquitetura simples, portável e econômica sem custo recorrente antecipado.
+
+---
+
 ## ADRs Obrigatórios Pendentes para Fases Futuras
 
-1. **Autenticação, papéis, isolamento de dados e consentimento LGPD** (obrigatório antes da Fase 2/3, após respostas às perguntas 2, 3 e 4).
-2. **Regra de arredondamento e exibição de embalagens fracionadas** (obrigatório antes da Fase 1/3).
-3. **Canais externos de aviso (WhatsApp/SMS/e-mail)** (fora do escopo inicial; só entra mediante ADR aprovado pelo usuário).
+1. **Esquema específico de Spring Security, gestão de credenciais demo/produção e tabelas de consentimento LGPD** (obrigatório antes da Fase 2/3, detalhando o ADR-009).
+2. **Canais externos de aviso (WhatsApp/SMS/e-mail)** (fora do escopo inicial; só entra mediante ADR aprovado pelo usuário).

@@ -13,7 +13,7 @@ subprojects {
     apply(plugin = "checkstyle")
     apply(plugin = "com.diffplug.spotless")
 
-    group = "com.cocho"
+    group = "com.tratocerto"
     version = "0.1.0-SNAPSHOT"
 
     repositories {

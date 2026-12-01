@@ -1,4 +1,4 @@
-package com.cocho.domain;
+package com.tratocerto.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -1,3 +1,3 @@
-rootProject.name = "cocho"
+rootProject.name = "tratocerto"
 
 include("domain", "app")

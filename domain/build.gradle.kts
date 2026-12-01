@@ -51,8 +51,8 @@ tasks.named("check") {
 
 pitest {
     junit5PluginVersion.set("1.2.3")
-    targetClasses.set(setOf("com.cocho.domain.*"))
-    targetTests.set(setOf("com.cocho.domain.*Test"))
+    targetClasses.set(setOf("com.tratocerto.domain.*"))
+    targetTests.set(setOf("com.tratocerto.domain.*Test"))
     mutators.set(setOf("STRONGER"))
     outputFormats.set(setOf("XML", "HTML"))
     timestampedReports.set(false)
