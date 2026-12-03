@@ -142,7 +142,31 @@ Decisões arquiteturais e de produto numeradas e imutáveis. Quando uma decisão
 
 ---
 
+## ADR-011: Autenticação Spring Security, papéis, isolamento HTTP 404, credenciais e consentimento LGPD revogável
+
+- **Status:** Aceito
+- **Data:** 2026-12-01
+- **Contexto:** A Fase 2 introduz persistência em PostgreSQL para produtores, usuários, estoques, rebanhos, métricas de consumo e consentimento LGPD, exigindo controle de acesso explícito (ADR-009), isolamento estrito com retorno **HTTP 404** em acesso cruzado (`AGENTS.md` §6.1), zero segredos versionados (`AGENTS.md` §6.2) e nenhuma PII em logs/erros (`AGENTS.md` §6.3).
+- **Decisão:**
+  - **Dependências novas autorizadas (`app/build.gradle.kts`):** `org.springframework.boot:spring-boot-starter-security` e `org.springframework.boot:spring-boot-starter-security-test` (versões gerenciadas pelo BOM do Spring Boot `4.0.10`).
+  - **Modelo de autenticação e sessão:** Sessão HTTP *stateful* com autenticação por formulário (`GET /login`, `POST /login`, `POST /logout`), proteção CSRF ativa (padrão Spring Security para SSR Thymeleaf) e `BCryptPasswordEncoder` como `PasswordEncoder`.
+  - **Rotas públicas vs autenticadas:** Apenas `GET /`, `GET /login` e `GET /error` são públicos. Rotas `/produtor/**` exigem `ROLE_PRODUCER`; rotas `/vendedor/**` exigem `ROLE_SELLER`; qualquer outra rota exige usuário autenticado (`anyRequest().authenticated()`).
+  - **Gestão de credenciais (zero segredos versionados):** A tabela `app_users` armazena apenas `password_hash` BCrypt. Nenhuma senha real ou de demonstração pode aparecer em `application.properties`, migrações Flyway ou código versionado; eventuais contas operacionais ou de demonstração são provisionadas somente por variáveis de ambiente ou fixtures isoladas de teste.
+  - **Isolamento estrito e HTTP 404 (nunca 403 em dados de cliente):**
+    - Todo usuário `ROLE_PRODUCER` é vinculado no banco a exatamente um `producer_id` (`CHECK` relacional em `app_users`).
+    - Toda consulta e comando sob `/produtor/**` é escopado exclusivamente pelo `producer_id` do usuário autenticado. Qualquer tentativa de acessar `stockAccountId` inexistente ou pertencente a outro produtor lança `ResourceNotFoundException` retornando **HTTP 404** com resposta genérica (sem PII e sem stack trace).
+    - Fronteiras entre papéis (`ROLE_PRODUCER` acessando `/vendedor/**` ou `ROLE_SELLER` acessando `/produtor/**`) falham fechadas pela autorização do Spring Security.
+  - **Consentimento LGPD append-only e revogável:**
+    - Histórico registrado na tabela append-only `lgpd_consent_events` (`GRANTED` ou `REVOKED`), protegida por trigger PostgreSQL contra `UPDATE` e `DELETE`.
+    - Ausência de evento significa **sem consentimento** (*fail-closed*). O estado vigente é sempre o último evento por sequência (`id DESC`).
+    - Apenas o próprio produtor autenticado (`ROLE_PRODUCER`) concede ou revoga seu consentimento (`POST /produtor/consentimento`).
+    - Quando `ROLE_SELLER` consulta `GET /vendedor/estoques/{stockAccountId}` de produtor sem consentimento `GRANTED` vigente, o sistema retorna **HTTP 404** sem vazar existência nem dados do produtor; a fila `GET /vendedor/fila` exibe exclusivamente estoques de produtores com consentimento `GRANTED` vigente.
+  - **Higiene de PII e logs:** A tabela `producers` armazena apenas `id` opaco e `operational_label` (sem CPF/CNPJ, telefone ou endereço). Logs, exceções e páginas de erro nunca registram nome completo, documento, telefone, endereço ou credenciais, utilizando apenas identificadores opacos.
+- **Alternativas descartadas:** Autenticação stateless JWT (complexidade desnecessária para SSR Thymeleaf); retorno HTTP 403 em acesso cruzado entre produtores (violaria `AGENTS.md` §6.1 ao confirmar existência do recurso alheio); coluna booleana mutável de consentimento em `producers` (violaria `AGENTS.md` §2.6).
+- **Consequências:** Isolamento auditável desde a camada de persistência, histórico LGPD imutável e compatibilidade direta com as telas SSR das Fases 3 e 4.
+
+---
+
 ## ADRs Obrigatórios Pendentes para Fases Futuras
 
-1. **Esquema específico de Spring Security, gestão de credenciais demo/produção e tabelas de consentimento LGPD** (obrigatório antes da Fase 2/3, detalhando o ADR-009).
-2. **Canais externos de aviso (WhatsApp/SMS/e-mail)** (fora do escopo inicial; só entra mediante ADR aprovado pelo usuário).
+1. **Canais externos de aviso (WhatsApp/SMS/e-mail)** (fora do escopo inicial; só entra mediante ADR aprovado pelo usuário).

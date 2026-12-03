@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Fila de Reposição</title>
+</head>
+<body>
+<main>
+    <h1>Fila de Reposição (Apenas Clientes com Consentimento LGPD)</h1>
+    <p th:if="${#lists.isEmpty(views)}">Nenhum estoque disponível com consentimento LGPD ativo.</p>
+    <ul>
+        <li th:each="view : ${views}">
+            <a th:href="@{/vendedor/estoques/{id}(id=${view.stockAccountId()})}"
+               th:text="${view.producerOperationalLabel()} + ' — ' + ${view.productName()} + ' (' + ${view.troughId()} + ')'">Estoque</a>:
+            <span th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</span>
+            — <strong th:text="${view.result().alertLevel().labelPtBr()}">Alerta</strong>
+        </li>
+    </ul>
+</main>
+</body>
+</html>

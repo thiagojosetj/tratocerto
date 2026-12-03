@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Estoque do Cliente</title>
+</head>
+<body>
+<main>
+    <h1>Projeção de Estoque — Vendedor</h1>
+    <p>
+        Cliente: <strong th:text="${view.producerOperationalLabel()}">Cliente</strong>
+        | Produto: <strong th:text="${view.productName()}">Produto</strong>
+        (<span th:text="${view.troughId()}">cocho</span>)
+    </p>
+    <p th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</p>
+    <p th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
+    <p>Alerta: <strong th:text="${view.result().alertLevel().labelPtBr()}">Situação</strong></p>
+    <p><a th:href="@{/vendedor/fila}">Voltar à fila de reposição</a></p>
+</main>
+</body>
+</html>

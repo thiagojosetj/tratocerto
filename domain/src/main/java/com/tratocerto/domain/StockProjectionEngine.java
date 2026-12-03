@@ -23,8 +23,9 @@ public final class StockProjectionEngine {
 
     private static final Comparator<ConsumptionMetricProfile> METRIC_CHRONOLOGICAL_ORDER = Comparator.comparing(
                     ConsumptionMetricProfile::effectiveDate)
+            .thenComparingInt(profile -> profile.source().precedence())
             .thenComparingInt(ConsumptionMetricProfile::version)
-            .thenComparingInt(profile -> profile.source().precedence());
+            .thenComparing(ConsumptionMetricProfile::profileId);
 
     private StockProjectionEngine() {}
 
@@ -407,7 +408,9 @@ public final class StockProjectionEngine {
                             + formatStockBasis(formattedMin, formattedMax, activeProfileOnAsOf.adLibitum())
                             + ") supera o horizonte simulado de "
                             + maxHorizonDays
-                            + " dias.");
+                            + " dias — "
+                            + buildBasisDetails(basis, activeProfileOnAsOf.adLibitum())
+                            + ".");
         }
 
         LocalDate reorderDate = reorderPolicy.reorderDate(earliestDepletion);
@@ -611,14 +614,16 @@ public final class StockProjectionEngine {
             int days = minDays.orElse(0);
             durationPart = "Projeção: ≈" + days + (days == 1 ? " dia" : " dias") + " (até " + earliestDepletion + ")";
         }
+        return durationPart + " — " + buildBasisDetails(basis, adLibitum) + ".";
+    }
+
+    private static String buildBasisDetails(ProjectionBasis basis, boolean adLibitum) {
         String headsPart = basis.totalHeadCount() == 1 ? "1 cabeça" : basis.totalHeadCount() + " cabeças";
         String stockPart = formatStockBasis(basis.formattedMinStock(), basis.formattedMaxStock(), adLibitum);
         String checkPart = basis.lastPhysicalCheckDate()
                 .map(date -> "última conferência física em " + date)
                 .orElse("estoque ainda não conferido fisicamente");
-        return durationPart
-                + " — "
-                + headsPart
+        return headsPart
                 + ", saldo "
                 + stockPart
                 + ", base: "
@@ -630,8 +635,7 @@ public final class StockProjectionEngine {
                 + ", v"
                 + basis.metricVersion().orElse(0)
                 + "), "
-                + checkPart
-                + ".";
+                + checkPart;
     }
 
     private static String formatStockBasis(FormattedStock minStock, FormattedStock maxStock, boolean adLibitum) {

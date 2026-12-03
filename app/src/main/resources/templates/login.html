@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Entrar</title>
+</head>
+<body>
+<main>
+    <h1>TratoCerto — Acesso</h1>
+    <p th:if="${param.error}">Usuário ou senha inválidos.</p>
+    <p th:if="${param.logout}">Sessão encerrada.</p>
+    <form th:action="@{/login}" method="post">
+        <div>
+            <label for="username">Usuário</label>
+            <input id="username" name="username" type="text" required autocomplete="username">
+        </div>
+        <div>
+            <label for="password">Senha</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password">
+        </div>
+        <button type="submit">Entrar</button>
+    </form>
+</main>
+</body>
+</html>

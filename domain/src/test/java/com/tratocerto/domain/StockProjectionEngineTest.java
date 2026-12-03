@@ -203,6 +203,74 @@ class StockProjectionEngineTest {
         assertEquals(
                 MetricSource.MEASURED_CHECK,
                 measuredBeatsLaterRef.basis().metricSource().orElseThrow());
+
+        // Mesma data de vigência: CLIENT_OVERRIDE (v1) deve vencer SELLER_METRIC (v5),
+        // e na mesma origem/data a versão maior (v2) vence a menor (v1).
+        ConsumptionMetricProfile highVersionSellerSameDay = new ConsumptionMetricProfile(
+                "m-seller-v5",
+                5,
+                nov01,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Métrica loja v5",
+                false,
+                MatterBasis.AS_FED,
+                Mass.ofGrams(1_000L),
+                sellerProfile.brackets());
+        ConsumptionMetricProfile lowVersionClientSameDay = new ConsumptionMetricProfile(
+                "m-client-v1",
+                1,
+                nov01,
+                EventAuthor.SELLER,
+                MetricSource.CLIENT_OVERRIDE,
+                "Sobrescrita cliente v1",
+                false,
+                MatterBasis.AS_FED,
+                Mass.ofGrams(1_000L),
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.ProportionalToWeight.fixed(LiveWeightRate.ofPercentBasisPoints(200L)),
+                        IntakeFormula.ProportionalToWeight.fixed(LiveWeightRate.ofPercentBasisPoints(200L)))));
+        ProjectionResult overrideWinsSameDateOverHigherSellerVersion = StockProjectionEngine.project(
+                KEY_FEED,
+                nov01,
+                SACK_30,
+                List.of(stock.get(0)),
+                herd,
+                List.of(lowVersionClientSameDay, highVersionSellerSameDay),
+                CALENDAR,
+                new ReorderPolicy(3, 2),
+                60);
+        assertEquals(
+                MetricSource.CLIENT_OVERRIDE,
+                overrideWinsSameDateOverHigherSellerVersion
+                        .basis()
+                        .metricSource()
+                        .orElseThrow());
+        assertEquals(
+                "m-client-v1",
+                overrideWinsSameDateOverHigherSellerVersion
+                        .basis()
+                        .metricProfileId()
+                        .orElseThrow());
+
+        ConsumptionMetricProfile lowVersionClientSameDayV2 = lowVersionClientSameDay.overrideForClient(
+                nov01,
+                EventAuthor.SELLER,
+                "Sobrescrita cliente v2",
+                Mass.ofGrams(1_000L),
+                lowVersionClientSameDay.brackets());
+        ProjectionResult newerVersionSameSourceWins = StockProjectionEngine.project(
+                KEY_FEED,
+                nov01,
+                SACK_30,
+                List.of(stock.get(0)),
+                herd,
+                List.of(lowVersionClientSameDayV2, lowVersionClientSameDay),
+                CALENDAR,
+                new ReorderPolicy(3, 2),
+                60);
+        assertEquals(2, newerVersionSameSourceWins.basis().metricVersion().orElseThrow());
     }
 
     @Test
@@ -498,6 +566,8 @@ class StockProjectionEngineTest {
         assertEquals(ProjectionStatus.EXCEEDS_HORIZON, exceeds.status());
         assertEquals("Projeção: estoque excede o horizonte máximo simulado", exceeds.formatDaysRemainingPtBr());
         assertTrue(exceeds.summaryNotePtBr().contains("20 sacos"));
+        assertTrue(exceeds.summaryNotePtBr().contains("Padrão de referência (aceito)"));
+        assertTrue(exceeds.summaryNotePtBr().contains("estoque ainda não conferido fisicamente"));
         assertEquals(ReorderAlertLevel.OK, exceeds.alertLevel());
 
         // Estoque zero com taxa 0 g/dia ainda deve ser DEPLETED (nunca EXCEEDS_HORIZON)

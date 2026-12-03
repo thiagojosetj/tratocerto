@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Meu Estoque</title>
+</head>
+<body>
+<main>
+    <h1>Projeção de Estoque — Produtor</h1>
+    <p><strong th:text="${view.productName()}">Produto</strong> (<span th:text="${view.troughId()}">cocho</span>)</p>
+    <p th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</p>
+    <p th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
+    <p>Alerta: <strong th:text="${view.result().alertLevel().labelPtBr()}">Situação</strong></p>
+    <p>
+        Base de animais declarados:
+        <span th:text="${view.result().basis().totalHeadCount()} + (${view.result().basis().totalHeadCount()} == 1 ? ' cabeça' : ' cabeças')">0 cabeças</span>
+    </p>
+    <p>
+        <a th:href="@{/produtor/consentimento}">Gerenciar consentimento LGPD</a>
+    </p>
+</main>
+</body>
+</html>
