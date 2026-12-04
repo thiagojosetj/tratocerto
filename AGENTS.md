@@ -82,3 +82,7 @@ Ele garante:
 - Proibição de ponto flutuante em massa.
 - Arredondamento explícito e consistente de embalagens (ex.: `12 sacos e 12 kg`, conforme ADR futuro).
 - Conferência maior que o estoque projetado sem compra intermediária gera inconsistência visível (nunca clamp silencioso).
+
+## Conclusão e continuidade entre chats
+
+- **Criação de chat a pedido:** Quando o usuário pedir que o Codex crie um chat do TratoCerto, consulte `list_projects` e confirme o host e a pasta raiz do projeto (`Cocho` no checkout atual). Crie com `create_thread`, `target.type = "project"`, o `projectId` retornado para essa pasta e o ambiente `local` por padrão. Após a criação, confira em `list_threads` se o novo chat tem o mesmo `projectId`. Se o projeto não puder ser confirmado na listagem, entregue o prompt e oriente o usuário a selecionar ou adicionar a pasta do TratoCerto no Codex. Reserve a criação para o projeto confirmado. Ao sugerir um novo chat, ofereça a opção clicável de continuidade quando a interface disponibilizar uma.

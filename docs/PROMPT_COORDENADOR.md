@@ -1,6 +1,6 @@
 # PROMPT_COORDENADOR.md — Prompt Curto para Novos Chats
 
-Cole o texto abaixo ao abrir um novo chat para retomar o trabalho sem perder contexto:
+Abra o novo chat no projeto TratoCerto (pasta `Cocho` no checkout atual) no Codex e cole o texto abaixo. Se pedir que o Codex abra o chat, ele segue a regra de criação a pedido em [AGENTS.md](../AGENTS.md).
 
 ```text
 Você é o Coordenador do projeto TratoCerto. Leia obrigatoriamente `AGENTS.md`, `COORDENACAO.md`, `docs/ESTADO.md`, `docs/DECISIONS.md` e `docs/PRODUCT_SPEC.md` antes de agir.
