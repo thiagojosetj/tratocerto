@@ -4,19 +4,420 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TratoCerto — Estoque do Cliente</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
 </head>
 <body>
-<main>
-    <h1>Projeção de Estoque — Vendedor</h1>
-    <p>
-        Cliente: <strong th:text="${view.producerOperationalLabel()}">Cliente</strong>
-        | Produto: <strong th:text="${view.productName()}">Produto</strong>
-        (<span th:text="${view.troughId()}">cocho</span>)
-    </p>
-    <p th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</p>
-    <p th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
-    <p>Alerta: <strong th:text="${view.result().alertLevel().labelPtBr()}">Situação</strong></p>
-    <p><a th:href="@{/vendedor/fila}">Voltar à fila de reposição</a></p>
+<header th:replace="~{fragments/seller-layout :: header('stock')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <p><a th:href="@{/vendedor/fila}">← Voltar à fila de reposição</a></p>
+        <h1>Projeção de Estoque — Vendedor</h1>
+        <p>
+            Cliente: <strong th:text="${view.producerOperationalLabel()}">Cliente</strong>
+            | Produto: <strong th:text="${view.productName()}">Produto</strong>
+            (<span th:text="${view.troughId()}">cocho</span>)
+            | Embalagem: <span th:text="${detail.packagingLabel()}">saco</span>
+        </p>
+
+        <p>
+            <span th:class="'badge badge-' + ${view.result().alertLevel().name()}"
+                  th:text="${view.result().alertLevel().labelPtBr()}">Situação</span>
+            <strong style="margin-left:0.5rem;" th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
+        </p>
+        <p th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
+
+        <div class="grid-cards">
+            <div class="stat-card">
+                <div class="muted">Saldo base projetado</div>
+                <div class="stat-value" style="font-size:1.1rem;">
+                    <span th:text="${view.result().basis().formattedMinStock().formatPtBr()}">0</span>
+                    <span th:if="${view.result().adLibitum() and !view.result().basis().formattedMinStock().equals(view.result().basis().formattedMaxStock())}"
+                          th:text="' a ' + ${view.result().basis().formattedMaxStock().formatPtBr()}"></span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="muted">Rebanho neste cocho</div>
+                <div class="stat-value" style="font-size:1.1rem;"
+                     th:text="${view.result().basis().totalHeadCount()} + (${view.result().basis().totalHeadCount()} == 1 ? ' cabeça' : ' cabeças')">0 cabeças</div>
+            </div>
+            <div class="stat-card">
+                <div class="muted">Origem da métrica</div>
+                <div style="margin-top:0.25rem;">
+                    <strong th:text="${view.result().basis().metricSource().isPresent() ? view.result().basis().metricSource().get().labelPtBr() : 'Não configurada'}">Origem</strong>
+                    <span class="muted" th:if="${view.result().basis().metricVersion().isPresent()}"
+                          th:text="' (v' + ${view.result().basis().metricVersion().get()} + ')'"></span>
+                    <div class="muted" th:if="${view.result().basis().matterBasis().isPresent()}"
+                         th:text="${view.result().basis().matterBasis().get().labelPtBr()}">Matéria</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="muted">Ponto de reposição e conferência</div>
+                <div style="margin-top:0.25rem;">
+                    Entrega: <strong th:text="${detail.deliveryLeadTimeDays()} + 'd'">0d</strong> +
+                    Folga: <strong th:text="${detail.safetyBufferDays()} + 'd'">0d</strong>
+                    <div class="muted">
+                        Reposição:
+                        <strong th:text="${view.result().reorderDate().isPresent() ? view.result().reorderDate().get() : '—'}">—</strong>
+                    </div>
+                    <div class="muted">
+                        Última conferência:
+                        <span th:text="${view.result().basis().lastPhysicalCheckDate().isPresent() ? view.result().basis().lastPhysicalCheckDate().get() : 'Nunca conferido'}">Nunca</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <p class="muted">
+            Calendário sazonal configurado: seca a partir de <strong th:text="${detail.drySeasonStart()}">01/05</strong>,
+            águas a partir de <strong th:text="${detail.watersSeasonStart()}">01/10</strong>.
+            <span th:if="${view.result().basis().lastReconciliation().isPresent()}">
+                | Última conciliação: <strong th:text="${view.result().basis().lastReconciliation().get().explanationPtBr()}"></strong>
+            </span>
+        </p>
+
+        <div>
+            <a class="btn btn-secondary" th:href="@{/vendedor/estoques/{id}/metricas(id=${view.stockAccountId()})}">
+                Sobrescrever / ver métrica deste cliente
+            </a>
+            <a class="btn btn-secondary" th:href="@{/vendedor/metricas/produtos/{pid}(pid=${detail.productId()})}">
+                Ver métrica padrão do produto na loja
+            </a>
+        </div>
+    </section>
+
+    <section class="inconsistency-box" th:if="${detail.inconsistencyHint() != null}">
+        <h2>Inconsistência Física Pendente de Resolução (Projeção Suspensa)</h2>
+        <p th:text="${detail.inconsistencyHint().explanationPtBr()}">Explicação</p>
+        <p>
+            Esperado no período (<span th:text="${detail.inconsistencyHint().fromDate()}"></span> a
+            <span th:text="${detail.inconsistencyHint().checkDate()}"></span>):
+            <strong th:text="${detail.inconsistencyHint().expectedMassPtBr()}">0</strong>
+            | Contado na conferência:
+            <strong th:text="${detail.inconsistencyHint().countedMassPtBr()}">0</strong>
+            | Diferença apurada:
+            <strong th:text="${detail.inconsistencyHint().differenceMassPtBr()}">0</strong>
+        </p>
+        <p class="muted">
+            A conferência física original nunca é apagada. Para resolver uma entrada não registrada, lance a entrega física omitida com data até
+            <strong th:text="${detail.inconsistencyHint().checkDate()}"></strong> (ou registre eventual evento retroativo de rebanho anterior à conferência em caso de consumo zerado).
+        </p>
+        <form th:action="@{/vendedor/estoques/{id}/inconsistencia/registrar-entrega(id=${view.stockAccountId()})}" method="post">
+            <div class="form-row">
+                <div>
+                    <label for="inc-date">Data da entrega omitida (até <span th:text="${detail.inconsistencyHint().checkDate()}"></span>)</label>
+                    <input id="inc-date" type="date" name="deliveryDate" th:value="${detail.inconsistencyHint().checkDate()}" required>
+                </div>
+                <div>
+                    <label for="inc-pkgs" th:text="'Embalagens inteiras (' + ${detail.packagingLabel()} + ')'">Embalagens</label>
+                    <input id="inc-pkgs" type="number" name="wholePackages" min="0" th:value="${detail.inconsistencyHint().suggestedMissingWholePackages()}">
+                </div>
+                <div>
+                    <label for="inc-extra">Quilos extras (kg)</label>
+                    <input id="inc-extra" type="text" name="extraKgRaw" th:value="${detail.inconsistencyHint().suggestedMissingExtraKgInput()}" placeholder="0">
+                </div>
+            </div>
+            <button type="submit">Registrar entrega retroativa e resolver inconsistência</button>
+        </form>
+    </section>
+
+    <div class="grid-2">
+        <section class="card">
+            <h2>Lançar Compra ou Entrega</h2>
+            <p class="muted">Compra registrada não soma ao saldo disponível; apenas a entrega física inicia ou aumenta o estoque.</p>
+            <form th:action="@{/vendedor/estoques/{id}/eventos-estoque(id=${view.stockAccountId()})}" method="post">
+                <label for="se-type">Tipo de lançamento</label>
+                <select id="se-type" name="eventType" required>
+                    <option value="STOCK_DELIVERED">Entrega física realizada (soma estoque)</option>
+                    <option value="PURCHASE_ORDERED">Compra / pedido registrado (não soma estoque)</option>
+                </select>
+                <div class="form-row">
+                    <div>
+                        <label for="se-date">Data do evento</label>
+                        <input id="se-date" type="date" name="eventDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="se-exp">Previsão de entrega (apenas compra)</label>
+                        <input id="se-exp" type="date" name="expectedDeliveryDate">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label for="se-pkgs" th:text="'Embalagens (' + ${detail.packagingLabel()} + ')'">Embalagens</label>
+                        <input id="se-pkgs" type="number" name="wholePackages" min="0" value="0">
+                    </div>
+                    <div>
+                        <label for="se-extra">Quilos avulsos (kg)</label>
+                        <input id="se-extra" type="text" name="extraKgRaw" placeholder="Ex.: 12,5">
+                    </div>
+                </div>
+                <button type="submit">Registrar evento de estoque</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>Registrar Conferência Física</h2>
+            <p class="muted">A contagem física do galpão/cocho sempre vence a projeção, recalibra o consumo real ou aponta inconsistência.</p>
+            <form th:action="@{/vendedor/estoques/{id}/conferencia(id=${view.stockAccountId()})}" method="post">
+                <label for="pc-date">Data da conferência</label>
+                <input id="pc-date" type="date" name="checkDate" th:value="${detail.today()}" required>
+                <div class="form-row">
+                    <div>
+                        <label for="pc-pkgs" th:text="'Embalagens contadas (' + ${detail.packagingLabel()} + ')'">Embalagens</label>
+                        <input id="pc-pkgs" type="number" name="wholePackages" min="0" value="0">
+                    </div>
+                    <div>
+                        <label for="pc-extra">Quilos avulsos contados (kg)</label>
+                        <input id="pc-extra" type="text" name="extraKgRaw" placeholder="0 (pode informar 0 se zerou)">
+                    </div>
+                </div>
+                <button type="submit">Registrar conferência física</button>
+            </form>
+        </section>
+    </div>
+
+    <section class="card">
+        <h2>Rebanho Associado (Declaração e Eventos Raros — Sem Trato Diário)</h2>
+        <div th:if="${!#lists.isEmpty(detail.activeLotsOnStock())}" class="table-scroll" style="margin-bottom:0.75rem;">
+            <table>
+                <thead>
+                <tr>
+                    <th>Lote neste cocho</th>
+                    <th>Cabeças</th>
+                    <th>Peso médio hoje (kg)</th>
+                    <th>GMD (kg/dia)</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="lot : ${detail.activeLotsOnStock()}">
+                    <td th:text="${lot.lotId()}">lote</td>
+                    <td th:text="${lot.headCount()}">0</td>
+                    <td th:text="${lot.currentAvgWeightKg()}">0</td>
+                    <td th:text="${lot.dailyWeightGainKg()}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="muted" th:if="${#lists.isEmpty(detail.activeLotsOnStock())}">Nenhum lote ativo neste cocho na data atual.</p>
+
+        <details th:open="${#lists.isEmpty(detail.activeLotsOnStock())}">
+            <summary>Declarar novo lote neste cocho</summary>
+            <form th:action="@{/vendedor/estoques/{id}/rebanho(id=${view.stockAccountId()})}" method="post">
+                <input type="hidden" name="eventType" value="LOT_DECLARED">
+                <div class="form-row">
+                    <div>
+                        <label for="hd-lot">Identificador do lote</label>
+                        <input id="hd-lot" type="text" name="lotId" maxlength="64" placeholder="Ex.: lote-novilhas" required>
+                    </div>
+                    <div>
+                        <label for="hd-date">Data efetiva</label>
+                        <input id="hd-date" type="date" name="effectiveDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="hd-heads">Cabeças</label>
+                        <input id="hd-heads" type="number" name="headCount" min="1" required>
+                    </div>
+                    <div>
+                        <label for="hd-weight">Peso médio (kg)</label>
+                        <input id="hd-weight" type="text" name="averageWeightKgRaw" placeholder="Ex.: 220" required>
+                    </div>
+                    <div>
+                        <label for="hd-gmd">GMD (kg/dia)</label>
+                        <input id="hd-gmd" type="text" name="dailyWeightGainKgRaw" value="0,8" required>
+                    </div>
+                </div>
+                <button type="submit">Declarar lote</button>
+            </form>
+        </details>
+
+        <details>
+            <summary>Adicionar cabeças em lote existente</summary>
+            <form th:action="@{/vendedor/estoques/{id}/rebanho(id=${view.stockAccountId()})}" method="post">
+                <input type="hidden" name="eventType" value="ANIMALS_ADDED">
+                <div class="form-row">
+                    <div>
+                        <label for="ha-lot">Lote</label>
+                        <input id="ha-lot" type="text" name="lotId" maxlength="64" required>
+                    </div>
+                    <div>
+                        <label for="ha-date">Data efetiva</label>
+                        <input id="ha-date" type="date" name="effectiveDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="ha-heads">Cabeças adicionadas</label>
+                        <input id="ha-heads" type="number" name="headCount" min="1" required>
+                    </div>
+                    <div>
+                        <label for="ha-weight">Peso médio das novas (kg)</label>
+                        <input id="ha-weight" type="text" name="averageWeightKgRaw" required>
+                    </div>
+                </div>
+                <button type="submit">Adicionar cabeças</button>
+            </form>
+        </details>
+
+        <details>
+            <summary>Remover cabeças (venda, abate ou perda)</summary>
+            <form th:action="@{/vendedor/estoques/{id}/rebanho(id=${view.stockAccountId()})}" method="post">
+                <input type="hidden" name="eventType" value="ANIMALS_REMOVED">
+                <div class="form-row">
+                    <div>
+                        <label for="hr-lot">Lote</label>
+                        <input id="hr-lot" type="text" name="lotId" maxlength="64" required>
+                    </div>
+                    <div>
+                        <label for="hr-date">Data efetiva</label>
+                        <input id="hr-date" type="date" name="effectiveDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="hr-heads">Cabeças removidas</label>
+                        <input id="hr-heads" type="number" name="headCount" min="1" required>
+                    </div>
+                    <div>
+                        <label for="hr-reason">Motivo</label>
+                        <input id="hr-reason" type="text" name="reason" maxlength="160" placeholder="Ex.: Venda" required>
+                    </div>
+                </div>
+                <button type="submit">Registrar saída de animais</button>
+            </form>
+        </details>
+
+        <details>
+            <summary>Transferir cabeças entre lotes do produtor (sem dupla contagem)</summary>
+            <form th:action="@{/vendedor/estoques/{id}/rebanho(id=${view.stockAccountId()})}" method="post">
+                <input type="hidden" name="eventType" value="ANIMALS_TRANSFERRED">
+                <div class="form-row">
+                    <div>
+                        <label for="ht-from">Lote de origem</label>
+                        <input id="ht-from" type="text" name="lotId" maxlength="64" required>
+                    </div>
+                    <div>
+                        <label for="ht-to">Lote de destino</label>
+                        <input id="ht-to" type="text" name="targetLotId" maxlength="64" required>
+                    </div>
+                    <div>
+                        <label for="ht-date">Data efetiva</label>
+                        <input id="ht-date" type="date" name="effectiveDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="ht-heads">Cabeças transferidas</label>
+                        <input id="ht-heads" type="number" name="headCount" min="1" required>
+                    </div>
+                </div>
+                <button type="submit">Transferir animais</button>
+            </form>
+        </details>
+
+        <details>
+            <summary>Atualizar peso médio / GMD de lote</summary>
+            <form th:action="@{/vendedor/estoques/{id}/rebanho(id=${view.stockAccountId()})}" method="post">
+                <input type="hidden" name="eventType" value="LOT_WEIGHT_UPDATED">
+                <div class="form-row">
+                    <div>
+                        <label for="hw-lot">Lote</label>
+                        <input id="hw-lot" type="text" name="lotId" maxlength="64" required>
+                    </div>
+                    <div>
+                        <label for="hw-date">Data efetiva</label>
+                        <input id="hw-date" type="date" name="effectiveDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="hw-weight">Novo peso médio (kg)</label>
+                        <input id="hw-weight" type="text" name="averageWeightKgRaw" required>
+                    </div>
+                    <div>
+                        <label for="hw-gmd">Novo GMD (kg/dia)</label>
+                        <input id="hw-gmd" type="text" name="dailyWeightGainKgRaw" required>
+                    </div>
+                </div>
+                <button type="submit">Atualizar peso e GMD</button>
+            </form>
+        </details>
+
+        <details>
+            <summary>Trocar produto / cocho de um lote</summary>
+            <form th:action="@{/vendedor/estoques/{id}/rebanho(id=${view.stockAccountId()})}" method="post">
+                <input type="hidden" name="eventType" value="LOT_STOCK_CHANGED">
+                <div class="form-row">
+                    <div>
+                        <label for="hs-lot">Lote</label>
+                        <input id="hs-lot" type="text" name="lotId" maxlength="64" required>
+                    </div>
+                    <div>
+                        <label for="hs-date">Data efetiva</label>
+                        <input id="hs-date" type="date" name="effectiveDate" th:value="${detail.today()}" required>
+                    </div>
+                    <div>
+                        <label for="hs-target">Novo cocho / produto do produtor</label>
+                        <select id="hs-target" name="targetStockAccountId" required>
+                            <option th:each="opt : ${detail.producerAccounts()}"
+                                    th:value="${opt.stockAccountId()}"
+                                    th:text="${opt.productName()} + ' (' + ${opt.troughId()} + ')'">Conta</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit">Mover lote para este cocho/produto</button>
+            </form>
+        </details>
+    </section>
+
+    <div class="grid-2">
+        <section class="card">
+            <h2>Histórico Imutável de Estoque</h2>
+            <p class="muted" th:if="${#lists.isEmpty(detail.recentStockEvents())}">Nenhum evento registrado.</p>
+            <div class="table-scroll" th:if="${!#lists.isEmpty(detail.recentStockEvents())}">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Evento</th>
+                        <th>Quantidade</th>
+                        <th>Autor</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="ev : ${detail.recentStockEvents()}">
+                        <td>
+                            <span th:text="${ev.eventDate()}">data</span>
+                            <div class="muted" th:if="${ev.expectedDeliveryDate() != null}"
+                                 th:text="'Previsão: ' + ${ev.expectedDeliveryDate()}"></div>
+                        </td>
+                        <td th:text="${ev.typeLabelPtBr()}">Tipo</td>
+                        <td th:text="${ev.quantityFormattedPtBr()}">0</td>
+                        <td th:text="${ev.authorLabelPtBr()}">Autor</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Histórico Imutável de Rebanho</h2>
+            <p class="muted" th:if="${#lists.isEmpty(detail.recentHerdEvents())}">Nenhum evento de rebanho registrado.</p>
+            <div class="table-scroll" th:if="${!#lists.isEmpty(detail.recentHerdEvents())}">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Evento</th>
+                        <th>Resumo</th>
+                        <th>Autor</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="ev : ${detail.recentHerdEvents()}">
+                        <td th:text="${ev.effectiveDate()}">data</td>
+                        <td th:text="${ev.typeLabelPtBr()}">Tipo</td>
+                        <td th:text="${ev.summaryPtBr()}">Resumo</td>
+                        <td th:text="${ev.authorLabelPtBr()}">Autor</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
 </main>
 </body>
 </html>

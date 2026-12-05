@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header class="topbar" th:fragment="header(activeNav)">
+    <div class="topbar-inner">
+        <div class="brand">TratoCerto — Painel do Vendedor</div>
+        <nav class="nav-links" aria-label="Navegação do vendedor">
+            <a th:href="@{/vendedor/fila}">Fila de Reposição</a>
+            <a th:href="@{/vendedor/metricas}">Métricas de Consumo (Loja)</a>
+            <form th:action="@{/logout}" method="post" style="display:inline;margin:0;">
+                <button type="submit" class="btn-logout">Sair</button>
+            </form>
+        </nav>
+    </div>
+</header>
+
+<div th:fragment="flashes">
+    <div class="flash flash-ok" role="status" th:if="${successMessage != null}" th:text="${successMessage}"></div>
+    <div class="flash flash-error" role="alert" th:if="${errorMessage != null}" th:text="${errorMessage}"></div>
+</div>
+</body>
+</html>
