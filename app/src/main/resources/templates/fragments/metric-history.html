@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="historyTable(historyItems, emptyMessage)">
+    <p class="muted" th:if="${#lists.isEmpty(historyItems)}" th:text="${emptyMessage}">Sem histórico.</p>
+    <div class="table-scroll" th:if="${!#lists.isEmpty(historyItems)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Perfil / Versão</th>
+                <th>Vigência</th>
+                <th>Origem / Autor</th>
+                <th>Base / GMD</th>
+                <th>Regra e Faixas</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="item : ${historyItems}">
+                <td th:text="${item.profileId()} + ' v' + ${item.version()}">v1</td>
+                <td>
+                    <span th:text="${item.effectiveDate()}">data</span>
+                    <div th:if="${item.futureScheduled()}">
+                        <span class="badge badge-ATTENTION_REQUIRED">Vigência futura</span>
+                    </div>
+                </td>
+                <td>
+                    <span class="badge badge-source" th:text="${item.sourceLabelPtBr()}">Origem</span>
+                    <div class="muted" th:text="${item.authorLabelPtBr()}">Autor</div>
+                </td>
+                <td>
+                    <div th:text="${item.matterBasisLabelPtBr()}">Matéria</div>
+                    <div class="muted" th:text="'GMD padrão: ' + ${item.defaultGmdKgPtBr()}">GMD</div>
+                </td>
+                <td>
+                    <strong th:text="${item.ruleDescription()}">Descrição</strong>
+                    <ul style="margin:0.3rem 0 0 1.1rem;padding:0;">
+                        <li th:each="bs : ${item.bracketSummaries()}" th:text="${bs}">Faixa</li>
+                    </ul>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

@@ -102,6 +102,20 @@ public class StockProjectionApplicationService {
     }
 
     /**
+     * Lista e projeta todos os estoques pertencentes ao produtor autenticado ordenados por urgência, com carga
+     * em lote ({@code O(1)} consultas).
+     */
+    @Transactional(readOnly = true)
+    public List<StockProjectionView> producerStocks(String producerId) {
+        Objects.requireNonNull(producerId, "producerId");
+        List<StockAccountEntity> producerAccounts = stockAccountRepository.findByProducerIdOrderByIdAsc(producerId);
+        if (producerAccounts.isEmpty()) {
+            return List.of();
+        }
+        return projectAccountsBatch(List.of(producerId), producerAccounts);
+    }
+
+    /**
      * Monta a fila operacional do vendedor ordenada por urgência e data de reposição carregando dados em lote apenas
      * de produtores com consentimento LGPD ativo.
      */
@@ -116,13 +130,17 @@ public class StockProjectionApplicationService {
         if (consentedAccounts.isEmpty()) {
             return List.of();
         }
+        return projectAccountsBatch(consentedProducerIds, consentedAccounts);
+    }
 
+    private List<StockProjectionView> projectAccountsBatch(
+            List<String> producerIds, List<StockAccountEntity> accounts) {
         LocalDate today = BusinessTime.today(businessClock);
-        Map<String, ProducerEntity> producersById = indexProducers(consentedProducerIds);
+        Map<String, ProducerEntity> producersById = indexProducers(producerIds);
         Set<String> productIds = new HashSet<>();
-        List<String> accountIds = new ArrayList<>(consentedAccounts.size());
-        Map<String, StockKey> stockKeysByAccountId = new HashMap<>(consentedAccounts.size());
-        for (StockAccountEntity account : consentedAccounts) {
+        List<String> accountIds = new ArrayList<>(accounts.size());
+        Map<String, StockKey> stockKeysByAccountId = new HashMap<>(accounts.size());
+        for (StockAccountEntity account : accounts) {
             productIds.add(account.getProductId());
             accountIds.add(account.getId());
             stockKeysByAccountId.put(account.getId(), DomainPersistenceMapper.toStockKey(account));
@@ -130,13 +148,12 @@ public class StockProjectionApplicationService {
 
         Map<String, ProductEntity> productsById = indexProducts(productIds);
         Map<String, List<StockEvent>> stockEventsByAccount = loadStockEventsByAccount(accountIds, stockKeysByAccountId);
-        Map<String, List<HerdEvent>> herdEventsByProducer =
-                loadHerdEventsByProducer(consentedProducerIds, stockKeysByAccountId);
+        Map<String, List<HerdEvent>> herdEventsByProducer = loadHerdEventsByProducer(producerIds, stockKeysByAccountId);
         MetricLookup metrics = loadBatchMetrics(productIds, accountIds);
 
-        Map<StockKey, StockProjectionView> viewsByKey = new HashMap<>(consentedAccounts.size());
-        List<ProjectionResult> unsortedResults = new ArrayList<>(consentedAccounts.size());
-        for (StockAccountEntity account : consentedAccounts) {
+        Map<StockKey, StockProjectionView> viewsByKey = new HashMap<>(accounts.size());
+        List<ProjectionResult> unsortedResults = new ArrayList<>(accounts.size());
+        for (StockAccountEntity account : accounts) {
             ProducerEntity producer = producersById.get(account.getProducerId());
             ProductEntity product = productsById.get(account.getProductId());
             if (producer == null || product == null) {

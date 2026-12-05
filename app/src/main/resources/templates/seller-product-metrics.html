@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Métrica do Produto</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/seller-layout :: header('metrics')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <p><a th:href="@{/vendedor/metricas}">← Voltar para produtos da loja</a></p>
+        <h1 th:text="'Métrica de Consumo — ' + ${metricsView.productName()}">Métrica do Produto</h1>
+        <p class="muted">
+            Embalagem: <strong th:text="${metricsView.packagingLabel()}">saco</strong>
+            | Data de referência: <span th:text="${metricsView.today()}"></span>
+        </p>
+
+        <div th:if="${metricsView.activeProfile() != null}">
+            <p>
+                Origem vigente:
+                <span class="badge badge-source" th:text="${metricsView.activeProfile().source().labelPtBr()}">Origem</span>
+                <strong th:text="'v' + ${metricsView.activeProfile().version()}">v1</strong>
+                — vigência a partir de <strong th:text="${metricsView.activeProfile().effectiveDate()}"></strong>
+                (<span th:text="${metricsView.activeProfile().matterBasis().labelPtBr()}"></span>)
+            </p>
+            <p th:text="${metricsView.activeProfile().ruleDescription()}">Descrição</p>
+        </div>
+        <div th:if="${metricsView.activeProfile() == null and metricsView.latestProfile() != null}" class="flash flash-error">
+            Nenhuma métrica vigente na data de referência (<span th:text="${metricsView.today()}"></span>). Há versão agendada para vigência futura em
+            <strong th:text="${metricsView.latestProfile().effectiveDate()}"></strong> — até essa data, estoques sem sobrescrita individual ficam sem projeção.
+        </div>
+        <div th:if="${metricsView.activeProfile() == null and metricsView.latestProfile() == null}" class="flash flash-error">
+            Nenhuma métrica vigente na loja para este produto. Aceite explicitamente um padrão de referência abaixo ou cadastre a curva do vendedor antes de projetar estoques sem sobrescrita individual.
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Aceitar Padrão de Referência (Explicitamente)</h2>
+        <p class="muted">Os padrões abaixo nunca entram por fallback silencioso: o registro gera uma versão explícita marcada como "Padrão de referência (aceito)".</p>
+        <form th:action="@{/vendedor/metricas/produtos/{pid}/padrao(pid=${metricsView.productId()})}" method="post">
+            <div class="form-row">
+                <div>
+                    <label for="preset">Padrão de referência</label>
+                    <select id="preset" name="preset" required>
+                        <option th:each="p : ${presets}" th:value="${p.name()}" th:text="${p.labelPtBr()}">Padrão</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="preset-date">Data de vigência</label>
+                    <input id="preset-date" type="date" name="effectiveDate" th:value="${metricsView.today()}" required>
+                </div>
+                <div>
+                    <label for="preset-fixed">Dose fixa (g/cab/dia — apenas para núcleo dose fixa)</label>
+                    <input id="preset-fixed" type="text" name="fixedGramsPerHeadRaw" placeholder="Ex.: 120">
+                </div>
+            </div>
+            <button type="submit">Aceitar padrão selecionado</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Personalizar Métrica da Loja (Nova Versão)</h2>
+        <div th:replace="~{fragments/metric-form :: metricEditor(@{/vendedor/metricas/produtos/{pid}/personalizar(pid=${metricsView.productId()})}, 'Salvar métrica personalizada da loja', ${metricForm}, ${matterBases}, ${formulaTypes})}"></div>
+    </section>
+
+    <section class="card">
+        <h2>Histórico Imutável de Versões (Loja)</h2>
+        <div th:replace="~{fragments/metric-history :: historyTable(${metricsView.history()}, 'Nenhuma versão registrada ainda.')}"></div>
+    </section>
+</main>
+</body>
+</html>

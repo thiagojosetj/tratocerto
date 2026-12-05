@@ -4,23 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TratoCerto — Entrar</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
 </head>
 <body>
-<main>
-    <h1>TratoCerto — Acesso</h1>
-    <p th:if="${param.error}">Usuário ou senha inválidos.</p>
-    <p th:if="${param.logout}">Sessão encerrada.</p>
-    <form th:action="@{/login}" method="post">
-        <div>
-            <label for="username">Usuário</label>
-            <input id="username" name="username" type="text" required autocomplete="username">
-        </div>
-        <div>
-            <label for="password">Senha</label>
-            <input id="password" name="password" type="password" required autocomplete="current-password">
-        </div>
-        <button type="submit">Entrar</button>
-    </form>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">TratoCerto</div>
+    </div>
+</header>
+<main class="container">
+    <section class="card" style="max-width:440px;margin:0 auto;">
+        <h1>TratoCerto — Acesso</h1>
+        <p class="flash flash-error" role="alert" th:if="${param.error}">Usuário ou senha inválidos.</p>
+        <p class="flash flash-ok" role="status" th:if="${param.logout}">Sessão encerrada.</p>
+        <form th:action="@{/login}" method="post">
+            <div>
+                <label for="username">Usuário</label>
+                <input id="username" name="username" type="text" required autocomplete="username">
+            </div>
+            <div>
+                <label for="password">Senha</label>
+                <input id="password" name="password" type="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn-block">Entrar</button>
+        </form>
+    </section>
 </main>
 </body>
 </html>
