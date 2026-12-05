@@ -42,4 +42,16 @@ public interface ConsumptionMetricProfileRepository extends JpaRepository<Consum
 
     /** Obtém a maior versão registrada para um {@code profileId}. */
     Optional<ConsumptionMetricProfileEntity> findTopByProfileIdOrderByVersionDesc(String profileId);
+
+    /** Lista histórico de perfis de loja para um produto da versão mais recente para a mais antiga. */
+    List<ConsumptionMetricProfileEntity> findByScopeTypeAndProductIdOrderByEffectiveDateDescVersionDescIdDesc(
+            MetricScopeType scopeType, String productId);
+
+    /** Lista histórico de perfis específicos de um cliente/cocho da versão mais recente para a mais antiga. */
+    List<ConsumptionMetricProfileEntity> findByScopeTypeAndStockAccountIdOrderByEffectiveDateDescVersionDescIdDesc(
+            MetricScopeType scopeType, String stockAccountId);
+
+    /** Lista todos os perfis de um escopo ordenados por produto e vigência mais recente. */
+    List<ConsumptionMetricProfileEntity> findByScopeTypeOrderByProductIdAscEffectiveDateDescVersionDescIdDesc(
+            MetricScopeType scopeType);
 }
