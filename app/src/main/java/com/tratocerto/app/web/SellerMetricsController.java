@@ -1,10 +1,10 @@
 package com.tratocerto.app.web;
 
 import com.tratocerto.app.persistence.FormulaType;
+import com.tratocerto.app.service.OperationalValidationException;
 import com.tratocerto.app.service.ReferenceDefaultPreset;
 import com.tratocerto.app.service.SellerOperationsService;
 import com.tratocerto.app.service.SellerProductMetricsView;
-import com.tratocerto.app.service.SellerValidationException;
 import com.tratocerto.domain.ConsumptionMetricProfile;
 import com.tratocerto.domain.MatterBasis;
 import java.time.LocalDate;
@@ -65,7 +65,7 @@ public class SellerMetricsController {
             String message = sellerOperationsService.acceptStoreReferenceDefault(
                     productId, preset, effectiveDate, fixedGramsPerHeadRaw);
             redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
         redirectAttributes.addAttribute("productId", productId);
@@ -81,7 +81,7 @@ public class SellerMetricsController {
         try {
             String message = sellerOperationsService.saveStoreCustomMetric(productId, metricForm.toCommand());
             redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
             redirectAttributes.addFlashAttribute("metricForm", metricForm);
         }

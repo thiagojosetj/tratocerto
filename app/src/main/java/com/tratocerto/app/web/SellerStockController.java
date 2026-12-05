@@ -3,12 +3,13 @@ package com.tratocerto.app.web;
 import com.tratocerto.app.persistence.FormulaType;
 import com.tratocerto.app.persistence.HerdEventType;
 import com.tratocerto.app.persistence.StockEventType;
+import com.tratocerto.app.service.OperationalValidationException;
+import com.tratocerto.app.service.PhysicalCheckFeedback;
 import com.tratocerto.app.service.SellerHerdEventCommand;
 import com.tratocerto.app.service.SellerOperationsService;
 import com.tratocerto.app.service.SellerQueueSummary;
 import com.tratocerto.app.service.SellerStockDetailView;
 import com.tratocerto.app.service.SellerStockMetricsView;
-import com.tratocerto.app.service.SellerValidationException;
 import com.tratocerto.domain.ConsumptionMetricProfile;
 import com.tratocerto.domain.MatterBasis;
 import java.time.LocalDate;
@@ -67,7 +68,7 @@ public class SellerStockController {
             String message = sellerOperationsService.recordPurchaseOrDelivery(
                     stockAccountId, eventType, eventDate, expectedDeliveryDate, wholePackages, extraKgRaw);
             redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
         redirectAttributes.addAttribute("stockAccountId", stockAccountId);
@@ -83,10 +84,11 @@ public class SellerStockController {
             @RequestParam(required = false) String extraKgRaw,
             RedirectAttributes redirectAttributes) {
         try {
-            String message =
+            PhysicalCheckFeedback feedback =
                     sellerOperationsService.recordPhysicalCheck(stockAccountId, checkDate, wholePackages, extraKgRaw);
-            redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+            redirectAttributes.addFlashAttribute(
+                    feedback.warning() ? "warningMessage" : "successMessage", feedback.message());
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
         redirectAttributes.addAttribute("stockAccountId", stockAccountId);
@@ -105,7 +107,7 @@ public class SellerStockController {
             String message = sellerOperationsService.resolveInconsistencyByDelivery(
                     stockAccountId, deliveryDate, wholePackages, extraKgRaw);
             redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
         redirectAttributes.addAttribute("stockAccountId", stockAccountId);
@@ -140,7 +142,7 @@ public class SellerStockController {
                             dailyWeightGainKgRaw,
                             reason));
             redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
         redirectAttributes.addAttribute("stockAccountId", stockAccountId);
@@ -172,7 +174,7 @@ public class SellerStockController {
         try {
             String message = sellerOperationsService.saveClientMetricOverride(stockAccountId, metricForm.toCommand());
             redirectAttributes.addFlashAttribute("successMessage", message);
-        } catch (SellerValidationException ex) {
+        } catch (OperationalValidationException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
             redirectAttributes.addFlashAttribute("metricForm", metricForm);
         }

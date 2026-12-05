@@ -635,7 +635,7 @@ class SellerPortalIntegrationTest extends AbstractPostgresIntegrationTest {
                         .param("wholePackages", "16")
                         .param("extraKgRaw", "20"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attributeExists("successMessage"));
+                .andExpect(flash().attributeExists("warningMessage"));
 
         String inconsistentHtml = mockMvc.perform(
                         get("/vendedor/estoques/p3-sa-alpha-racao").with(user(sellerPrincipal)))

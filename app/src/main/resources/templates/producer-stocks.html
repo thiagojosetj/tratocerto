@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Meus Estoques</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/producer-layout :: header('stocks')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/producer-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Meus Estoques</h1>
+        <p class="muted">
+            <strong th:text="${summary.producerOperationalLabel()}">Produtor</strong>
+            | Referência: <span th:text="${summary.today()}"></span> (America/Sao_Paulo).
+        </p>
+        <p class="muted">
+            Os prazos exibidos são <strong>projeções</strong> diárias baseadas nas entregas registradas, no rebanho declarado,
+            nas métricas aplicadas e na última conferência física.
+        </p>
+    </section>
+
+    <section th:class="${summary.sellerVisibilityGranted()} ? 'consent-banner consent-granted' : 'consent-banner consent-revoked'">
+        <div>
+            <strong>Visibilidade do vendedor (LGPD):</strong>
+            <span th:if="${summary.sellerVisibilityGranted()}">Compartilhamento ativo para alertas de reposição.</span>
+            <span th:if="${!summary.sellerVisibilityGranted()}">Desativado — apenas você visualiza seus estoques.</span>
+        </div>
+        <a class="btn btn-secondary" th:href="@{/produtor/consentimento}">Gerenciar LGPD</a>
+    </section>
+
+    <section class="grid-cards">
+        <div class="stat-card">
+            <div class="muted">Zerado / insuficiente</div>
+            <div class="stat-value" th:text="${summary.depletedCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Hora de repor</div>
+            <div class="stat-value" th:text="${summary.reorderNowCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Requer atenção</div>
+            <div class="stat-value" th:text="${summary.attentionCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Margem segura</div>
+            <div class="stat-value" th:text="${summary.okCount()}">0</div>
+        </div>
+    </section>
+
+    <section class="card" th:if="${#lists.isEmpty(views)}">
+        <p>Nenhum estoque cadastrado para a sua propriedade no momento.</p>
+    </section>
+
+    <article class="stock-card" th:each="view : ${views}">
+        <div class="stock-card-top">
+            <div>
+                <h2 style="margin:0;font-size:1.1rem;" th:text="${view.productName()} + ' (' + ${view.troughId()} + ')'">Produto</h2>
+                <div style="margin-top:0.35rem;">
+                    <span th:class="'badge badge-' + ${view.result().alertLevel().name()}"
+                          th:text="${view.result().alertLevel().labelPtBr()}">Situação</span>
+                </div>
+            </div>
+            <div class="stock-card-projection">
+                <strong th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
+                <div class="muted" th:if="${view.result().earliestDepletionDate().isPresent()}">
+                    <span th:text="${view.result().adLibitum() and view.result().latestDepletionDate().isEmpty() ? 'Esgotamento previsto a partir de: ' : 'Esgotamento previsto: '}">Esgotamento previsto: </span>
+                    <span th:text="${view.result().earliestDepletionDate().get()}"></span>
+                    <span th:if="${view.result().adLibitum() and view.result().latestDepletionDate().isPresent() and !view.result().latestDepletionDate().get().equals(view.result().earliestDepletionDate().get())}"
+                          th:text="' a ' + ${view.result().latestDepletionDate().get()}"></span>
+                </div>
+            </div>
+        </div>
+
+        <p style="margin:0.55rem 0;" th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
+
+        <div class="inconsistency-box" style="margin:0.5rem 0;padding:0.65rem 0.8rem;"
+             th:if="${view.result().status().name() == 'UNRESOLVED_INCONSISTENCY'}">
+            <strong>Inconsistência física pendente</strong> — o saldo contado superou o projetado sem entrega correspondente registrada.
+        </div>
+
+        <div class="premise-grid">
+            <div class="premise-item">
+                <span class="muted">Saldo base</span>
+                <strong th:text="${view.result().basis().formattedMinStock().formatPtBr()}">0</strong>
+                <span th:if="${view.result().adLibitum() and !view.result().basis().formattedMinStock().equals(view.result().basis().formattedMaxStock())}"
+                      th:text="' a ' + ${view.result().basis().formattedMaxStock().formatPtBr()}"></span>
+            </div>
+            <div class="premise-item">
+                <span class="muted">Rebanho neste cocho</span>
+                <strong th:text="${view.result().basis().totalHeadCount()} + (${view.result().basis().totalHeadCount()} == 1 ? ' cabeça' : ' cabeças')">0 cabeças</strong>
+            </div>
+            <div class="premise-item">
+                <span class="muted">Métrica aplicada</span>
+                <strong th:text="${view.result().basis().metricSource().isPresent() ? view.result().basis().metricSource().get().labelPtBr() + ' v' + view.result().basis().metricVersion().orElse(0) : 'Não configurada'}">Origem</strong>
+            </div>
+            <div class="premise-item">
+                <span class="muted">Última conferência</span>
+                <strong th:text="${view.result().basis().lastPhysicalCheckDate().isPresent() ? view.result().basis().lastPhysicalCheckDate().get() : 'Nunca conferido'}">Nunca</strong>
+            </div>
+        </div>
+
+        <div class="action-row">
+            <a class="btn btn-secondary btn-block"
+               th:href="@{/produtor/estoques/{id}(id=${view.stockAccountId()})}">Ver premissas e histórico</a>
+            <a class="btn btn-block"
+               th:href="@{/produtor/estoques/{id}#conferencia-rapida(id=${view.stockAccountId()})}">Conferência rápida</a>
+        </div>
+    </article>
+</main>
+</body>
+</html>

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tratocerto.app.service.DecimalInputParser;
-import com.tratocerto.app.service.SellerValidationException;
+import com.tratocerto.app.service.OperationalValidationException;
 import com.tratocerto.domain.IntakeFormula;
 import com.tratocerto.domain.LiveWeightRate;
 import com.tratocerto.domain.Mass;
@@ -26,28 +26,32 @@ class DecimalInputParserTest {
         assertEquals(5_000L, DecimalInputParser.parseOptionalExtraKgToGrams("5", "Extra"));
 
         assertThrows(
-                SellerValidationException.class, () -> DecimalInputParser.parseKilogramsToGrams("0", "Peso", false));
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parseKilogramsToGrams("0", "Peso", false));
         assertThrows(
-                SellerValidationException.class, () -> DecimalInputParser.parseKilogramsToGrams("-1,5", "Peso", true));
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parseKilogramsToGrams("-1,5", "Peso", true));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parseKilogramsToGrams("1,2345", "Peso", false));
         assertThrows(
-                SellerValidationException.class, () -> DecimalInputParser.parseKilogramsToGrams("abc", "Peso", false));
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parseKilogramsToGrams("abc", "Peso", false));
     }
 
     @Test
     void rejectsScientificNotationOversizedAndOverflowInputsWithoutCpuOrMemoryDoS() {
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parseKilogramsToGrams("1e100000000", "Peso", false));
         assertThrows(
-                SellerValidationException.class, () -> DecimalInputParser.parseKilogramsToGrams("1E5", "Peso", false));
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parseKilogramsToGrams("1E5", "Peso", false));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parseKilogramsToGrams("99999999999999999999", "Peso", false));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parseKilogramsToGrams("1".repeat(33), "Peso", false));
     }
 
@@ -57,23 +61,30 @@ class DecimalInputParserTest {
         assertEquals(372_000L, DecimalInputParser.parsePackagingAndExtraToGrams(12L, "12", sack30, false));
         assertEquals(0L, DecimalInputParser.parsePackagingAndExtraToGrams(0L, "", sack30, true));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parsePackagingAndExtraToGrams(0L, "", sack30, false));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parsePackagingAndExtraToGrams(-1L, "5", sack30, true));
+        assertThrows(
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parsePackagingAndExtraToGrams(1_000_000_000L, "0", sack30, false));
 
         assertEquals(10_000L, DecimalInputParser.parsePercentLiveWeightToMgPerKg("1,00", "Taxa"));
         assertEquals(150L, DecimalInputParser.parsePercentLiveWeightToMgPerKg("0,015", "Taxa"));
         assertEquals(1_500L, DecimalInputParser.parsePercentLiveWeightToMgPerKg("0.15", "Taxa"));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parsePercentLiveWeightToMgPerKg("-0,1", "Taxa"));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parsePercentLiveWeightToMgPerKg("100,01", "Taxa"));
+        assertThrows(
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parsePercentLiveWeightToMgPerKg("0,12345", "Taxa"));
         assertThrows(
-                SellerValidationException.class, () -> DecimalInputParser.parsePercentLiveWeightToMgPerKg("", "Taxa"));
+                OperationalValidationException.class,
+                () -> DecimalInputParser.parsePercentLiveWeightToMgPerKg("", "Taxa"));
 
         assertEquals("0,015", DecimalInputParser.formatMgPerKgAsPercentPtBr(150L));
         assertEquals("1,00", DecimalInputParser.formatMgPerKgAsPercentPtBr(10_000L));
@@ -96,10 +107,10 @@ class DecimalInputParserTest {
     void rejectsFractionalOrInvalidWholeGrams() {
         assertEquals(120L, DecimalInputParser.parseNonNegativeWholeLong("120", "Dose", false));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parseNonNegativeWholeLong("120,5", "Dose", false));
         assertThrows(
-                SellerValidationException.class,
+                OperationalValidationException.class,
                 () -> DecimalInputParser.parseNonNegativeWholeLong("0", "Dose", false));
     }
 }

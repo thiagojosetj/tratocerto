@@ -17,6 +17,8 @@ public final class DecimalInputParser {
 
     private static final BigDecimal THOUSAND = BigDecimal.valueOf(1_000L);
     private static final BigDecimal TEN_THOUSAND = BigDecimal.valueOf(10_000L);
+    private static final long MAX_STOCK_MASS_GRAMS = 10_000_000_000L;
+    private static final long MAX_LIVE_WEIGHT_RATE_MG_PER_KG = 1_000_000L;
     private static final int MAX_DECIMAL_INPUT_LENGTH = 32;
     private static final java.util.regex.Pattern PLAIN_DECIMAL_PATTERN =
             java.util.regex.Pattern.compile("^-?[0-9]+(\\.[0-9]+)?$");
@@ -34,16 +36,17 @@ public final class DecimalInputParser {
     public static long parseKilogramsToGrams(String raw, String fieldLabel, boolean allowZero) {
         BigDecimal decimal = parseDecimal(raw, fieldLabel);
         if (decimal.scale() > 3) {
-            throw new SellerValidationException(fieldLabel + " aceita no máximo 3 casas decimais (precisão de 1 g).");
+            throw new OperationalValidationException(
+                    fieldLabel + " aceita no máximo 3 casas decimais (precisão de 1 g).");
         }
         long grams;
         try {
             grams = decimal.multiply(THOUSAND).longValueExact();
         } catch (ArithmeticException ex) {
-            throw new SellerValidationException(fieldLabel + " excede o limite numérico suportado.");
+            throw new OperationalValidationException(fieldLabel + " excede o limite numérico suportado.");
         }
         if (grams < 0L || (!allowZero && grams == 0L)) {
-            throw new SellerValidationException(
+            throw new OperationalValidationException(
                     fieldLabel + (allowZero ? " não pode ser negativo." : " deve ser maior que zero."));
         }
         return grams;
@@ -77,17 +80,22 @@ public final class DecimalInputParser {
         Objects.requireNonNull(unit, "unit");
         long units = wholePackages == null ? 0L : wholePackages;
         if (units < 0L) {
-            throw new SellerValidationException("Quantidade de embalagens não pode ser negativa.");
+            throw new OperationalValidationException("Quantidade de embalagens não pode ser negativa.");
         }
         long extraGrams = parseOptionalExtraKgToGrams(extraKgRaw, "Quilos extras");
         long totalGrams;
         try {
             totalGrams = Math.addExact(Math.multiplyExact(units, unit.unitGrams()), extraGrams);
         } catch (ArithmeticException ex) {
-            throw new SellerValidationException("Quantidade total excede o limite numérico suportado.");
+            throw new OperationalValidationException("Quantidade total excede o limite numérico suportado.");
+        }
+        if (totalGrams > MAX_STOCK_MASS_GRAMS) {
+            throw new OperationalValidationException(
+                    "Quantidade total excede o limite operacional suportado (10.000 toneladas).");
         }
         if (!allowZero && totalGrams == 0L) {
-            throw new SellerValidationException("Informe pelo menos 1 embalagem ou uma quantidade positiva em kg.");
+            throw new OperationalValidationException(
+                    "Informe pelo menos 1 embalagem ou uma quantidade positiva em kg.");
         }
         return totalGrams;
     }
@@ -102,17 +110,20 @@ public final class DecimalInputParser {
     public static long parsePercentLiveWeightToMgPerKg(String raw, String fieldLabel) {
         BigDecimal decimal = parseDecimal(raw, fieldLabel);
         if (decimal.scale() > 4) {
-            throw new SellerValidationException(
+            throw new OperationalValidationException(
                     fieldLabel + " aceita no máximo 4 casas decimais (precisão de 1 mg/kg).");
         }
         long mgPerKg;
         try {
             mgPerKg = decimal.multiply(TEN_THOUSAND).longValueExact();
         } catch (ArithmeticException ex) {
-            throw new SellerValidationException(fieldLabel + " excede o limite numérico suportado.");
+            throw new OperationalValidationException(fieldLabel + " excede o limite numérico suportado.");
         }
         if (mgPerKg < 0L) {
-            throw new SellerValidationException(fieldLabel + " não pode ser negativo.");
+            throw new OperationalValidationException(fieldLabel + " não pode ser negativo.");
+        }
+        if (mgPerKg > MAX_LIVE_WEIGHT_RATE_MG_PER_KG) {
+            throw new OperationalValidationException(fieldLabel + " excede o limite máximo suportado (100% PV/dia).");
         }
         return mgPerKg;
     }
@@ -128,16 +139,16 @@ public final class DecimalInputParser {
     public static long parseNonNegativeWholeLong(String raw, String fieldLabel, boolean allowZero) {
         BigDecimal decimal = parseDecimal(raw, fieldLabel);
         if (decimal.stripTrailingZeros().scale() > 0) {
-            throw new SellerValidationException(fieldLabel + " deve ser um número inteiro sem casas decimais.");
+            throw new OperationalValidationException(fieldLabel + " deve ser um número inteiro sem casas decimais.");
         }
         long value;
         try {
             value = decimal.longValueExact();
         } catch (ArithmeticException ex) {
-            throw new SellerValidationException(fieldLabel + " excede o limite numérico suportado.");
+            throw new OperationalValidationException(fieldLabel + " excede o limite numérico suportado.");
         }
         if (value < 0L || (!allowZero && value == 0L)) {
-            throw new SellerValidationException(
+            throw new OperationalValidationException(
                     fieldLabel + (allowZero ? " não pode ser negativo." : " deve ser maior que zero."));
         }
         return value;
@@ -215,12 +226,12 @@ public final class DecimalInputParser {
 
     private static BigDecimal parseDecimal(String raw, String fieldLabel) {
         if (raw == null || raw.trim().isEmpty()) {
-            throw new SellerValidationException("Informe " + fieldLabel + ".");
+            throw new OperationalValidationException("Informe " + fieldLabel + ".");
         }
         String normalized = raw.trim().replace(" ", "").replace(',', '.');
         if (normalized.length() > MAX_DECIMAL_INPUT_LENGTH
                 || !PLAIN_DECIMAL_PATTERN.matcher(normalized).matches()) {
-            throw new SellerValidationException(fieldLabel + " possui formato numérico inválido.");
+            throw new OperationalValidationException(fieldLabel + " possui formato numérico inválido.");
         }
         return new BigDecimal(normalized);
     }

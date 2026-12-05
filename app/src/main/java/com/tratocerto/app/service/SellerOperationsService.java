@@ -32,7 +32,6 @@ import com.tratocerto.domain.MetricSource;
 import com.tratocerto.domain.PackagingUnit;
 import com.tratocerto.domain.ProjectionResult;
 import com.tratocerto.domain.ProjectionStatus;
-import com.tratocerto.domain.ReorderAlertLevel;
 import com.tratocerto.domain.StockEvent;
 import com.tratocerto.domain.StockKey;
 import com.tratocerto.domain.WeightBracketRule;
@@ -61,9 +60,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SellerOperationsService {
 
-    private static final int MAX_ID_LENGTH = 64;
-    private static final int MAX_REASON_LENGTH = 160;
-    private static final int MAX_DESCRIPTION_LENGTH = 240;
+    private static final int MAX_ID_LENGTH = OperationalSupport.MAX_ID_LENGTH;
+    private static final int MAX_DESCRIPTION_LENGTH = OperationalSupport.MAX_DESCRIPTION_LENGTH;
     private static final int MAX_CUSTOM_BRACKETS = 12;
 
     private static final Comparator<ConsumptionMetricProfile> METRIC_PRECEDENCE_ORDER = Comparator.comparing(
@@ -119,23 +117,14 @@ public class SellerOperationsService {
     @Transactional(readOnly = true)
     public SellerQueueSummary loadQueueSummary() {
         List<StockProjectionView> views = projectionService.sellerReorderQueue();
-        int depleted = 0;
-        int reorderNow = 0;
-        int attention = 0;
-        int ok = 0;
-        for (StockProjectionView view : views) {
-            ReorderAlertLevel level = view.result().alertLevel();
-            if (level == ReorderAlertLevel.DEPLETED) {
-                depleted++;
-            } else if (level == ReorderAlertLevel.REORDER_NOW) {
-                reorderNow++;
-            } else if (level == ReorderAlertLevel.ATTENTION_REQUIRED) {
-                attention++;
-            } else {
-                ok++;
-            }
-        }
-        return new SellerQueueSummary(BusinessTime.today(businessClock), views, depleted, reorderNow, attention, ok);
+        OperationalSupport.AlertCounts counts = OperationalSupport.AlertCounts.from(views);
+        return new SellerQueueSummary(
+                BusinessTime.today(businessClock),
+                views,
+                counts.depleted(),
+                counts.reorderNow(),
+                counts.attention(),
+                counts.ok());
     }
 
     /**
@@ -150,7 +139,7 @@ public class SellerOperationsService {
         StockProjectionView projectionView = projectionService.projectForSeller(stockAccountId);
         ProductEntity product =
                 productRepository.findById(account.getProductId()).orElseThrow(ResourceNotFoundException::new);
-        LocalDate today = BusinessTime.today(businessClock);
+        LocalDate today = projectionView.result().basis().asOfDate();
 
         List<StockAccountEntity> producerAccounts =
                 stockAccountRepository.findByProducerIdOrderByIdAsc(account.getProducerId());
@@ -172,7 +161,7 @@ public class SellerOperationsService {
         List<SellerStockDetailView.ActiveLotView> allActiveLots = new ArrayList<>();
         List<SellerStockDetailView.ActiveLotView> stockActiveLots = new ArrayList<>();
         for (LotState lot : activeLotMap.values()) {
-            String lotAccountId = findAccountIdByKey(stockKeysByAccountId, lot.stockKey());
+            String lotAccountId = OperationalSupport.findAccountIdByKey(stockKeysByAccountId, lot.stockKey());
             ProductEntity lotProduct = lotAccountId != null
                     ? productsById.get(accountsById.get(lotAccountId).getProductId())
                     : null;
@@ -218,8 +207,9 @@ public class SellerOperationsService {
                 product.getPackagingUnitGrams(),
                 account.getDeliveryLeadTimeDays(),
                 account.getSafetyBufferDays(),
-                formatMonthDay(account.getDrySeasonStartMonth(), account.getDrySeasonStartDay()),
-                formatMonthDay(account.getWatersSeasonStartMonth(), account.getWatersSeasonStartDay()),
+                OperationalSupport.formatMonthDay(account.getDrySeasonStartMonth(), account.getDrySeasonStartDay()),
+                OperationalSupport.formatMonthDay(
+                        account.getWatersSeasonStartMonth(), account.getWatersSeasonStartDay()),
                 today,
                 stockActiveLots,
                 allActiveLots,
@@ -275,7 +265,7 @@ public class SellerOperationsService {
         StockProjectionView projectionView = projectionService.projectForSeller(stockAccountId);
         ProductEntity product =
                 productRepository.findById(account.getProductId()).orElseThrow(ResourceNotFoundException::new);
-        LocalDate today = BusinessTime.today(businessClock);
+        LocalDate today = projectionView.result().basis().asOfDate();
 
         List<ConsumptionMetricProfileEntity> storeEntities =
                 metricProfileRepository.findByScopeTypeAndProductIdOrderByEffectiveDateDescVersionDescIdDesc(
@@ -315,13 +305,13 @@ public class SellerOperationsService {
         if (eventType != StockEventType.PURCHASE_ORDERED && eventType != StockEventType.STOCK_DELIVERED) {
             throw new SellerValidationException("Selecione compra (pedido) ou entrega física realizada.");
         }
-        if (eventDate == null) {
-            throw new SellerValidationException("Informe a data do evento de estoque.");
-        }
-        if (eventType == StockEventType.PURCHASE_ORDERED
-                && expectedDeliveryDate != null
-                && expectedDeliveryDate.isBefore(eventDate)) {
-            throw new SellerValidationException("A previsão de entrega não pode ser anterior à data da compra.");
+        LocalDate today = BusinessTime.today(businessClock);
+        OperationalSupport.validateOperationalDate(eventDate, today, "a data do evento de estoque", false);
+        if (eventType == StockEventType.PURCHASE_ORDERED && expectedDeliveryDate != null) {
+            OperationalSupport.validateOperationalDate(expectedDeliveryDate, today, "a previsão de entrega", true);
+            if (expectedDeliveryDate.isBefore(eventDate)) {
+                throw new SellerValidationException("A previsão de entrega não pode ser anterior à data da compra.");
+            }
         }
         ProductEntity product =
                 productRepository.findById(account.getProductId()).orElseThrow(ResourceNotFoundException::new);
@@ -349,12 +339,11 @@ public class SellerOperationsService {
 
     /** Registra conferência física realizada pelo vendedor e retorna o resultado honesto da conciliação. */
     @Transactional
-    public String recordPhysicalCheck(
+    public PhysicalCheckFeedback recordPhysicalCheck(
             String stockAccountId, LocalDate checkDate, Long wholePackages, String extraKgRaw) {
         StockAccountEntity account = requireConsentedAccountForUpdate(stockAccountId);
-        if (checkDate == null) {
-            throw new SellerValidationException("Informe a data da conferência física.");
-        }
+        LocalDate today = BusinessTime.today(businessClock);
+        OperationalSupport.validateOperationalDate(checkDate, today, "a data da conferência física", false);
         ProductEntity product =
                 productRepository.findById(account.getProductId()).orElseThrow(ResourceNotFoundException::new);
         PackagingUnit unit = DomainPersistenceMapper.toPackagingUnit(product);
@@ -368,20 +357,7 @@ public class SellerOperationsService {
 
         ProjectionResult updated =
                 projectionService.projectForSeller(stockAccountId).result();
-        if (updated.status() == ProjectionStatus.UNRESOLVED_INCONSISTENCY) {
-            return "Conferência física registrada, mas gerou inconsistência pendente de resolução: "
-                    + updated.basis()
-                            .lastReconciliation()
-                            .map(CheckReconciliationResult::explanationPtBr)
-                            .orElse(updated.summaryNotePtBr());
-        }
-        return updated.basis()
-                .lastReconciliation()
-                .filter(rec -> rec.checkDate().equals(checkDate))
-                .map(rec -> "Conferência física registrada. " + rec.explanationPtBr())
-                .orElse("Conferência física registrada para "
-                        + FormattedStock.from(Mass.ofGrams(countedGrams), unit).formatPtBr()
-                        + ".");
+        return OperationalSupport.formatPhysicalCheckFeedback(updated, checkDate, countedGrams, unit);
     }
 
     /**
@@ -397,9 +373,8 @@ public class SellerOperationsService {
         if (current.status() != ProjectionStatus.UNRESOLVED_INCONSISTENCY) {
             throw new SellerValidationException("Este estoque não possui inconsistência física pendente.");
         }
-        if (deliveryDate == null) {
-            throw new SellerValidationException("Informe a data da entrega ausente.");
-        }
+        OperationalSupport.validateOperationalDate(
+                deliveryDate, BusinessTime.today(businessClock), "a data da entrega ausente", false);
         LocalDate checkDate = current.basis()
                 .lastReconciliation()
                 .map(CheckReconciliationResult::checkDate)
@@ -447,89 +422,33 @@ public class SellerOperationsService {
     public String recordSellerHerdEvent(String stockAccountId, SellerHerdEventCommand cmd) {
         Objects.requireNonNull(cmd, "cmd");
         StockAccountEntity account = requireConsentedAccountForUpdate(stockAccountId);
-        if (cmd.eventType() == null) {
-            throw new SellerValidationException("Selecione o tipo de evento de rebanho.");
-        }
-        if (cmd.effectiveDate() == null) {
-            throw new SellerValidationException("Informe a data efetiva do evento de rebanho.");
-        }
-        String lotId = requireBoundedText(cmd.lotId(), "Identificador do lote", MAX_ID_LENGTH);
-        StockKey stockKey = DomainPersistenceMapper.toStockKey(account);
-        String eventId = generateSellerEventId();
-
-        HerdEvent event = switch (cmd.eventType()) {
-            case LOT_DECLARED -> {
-                int heads = requirePositiveHeads(cmd.headCount(), "Quantidade de cabeças");
-                long avgWeightGrams =
-                        DecimalInputParser.parseKilogramsToGrams(cmd.averageWeightKgRaw(), "Peso médio (kg)", false);
-                long gmdGrams =
-                        DecimalInputParser.parseKilogramsToGrams(cmd.dailyWeightGainKgRaw(), "GMD (kg/dia)", true);
-                yield new HerdEvent.LotDeclared(
-                        eventId,
-                        cmd.effectiveDate(),
-                        lotId,
-                        stockKey,
-                        heads,
-                        Mass.ofGrams(avgWeightGrams),
-                        Mass.ofGrams(gmdGrams),
-                        EventAuthor.SELLER);
-            }
-            case ANIMALS_ADDED -> {
-                int heads = requirePositiveHeads(cmd.headCount(), "Cabeças adicionadas");
-                long avgWeightGrams = DecimalInputParser.parseKilogramsToGrams(
-                        cmd.averageWeightKgRaw(), "Peso médio das cabeças adicionadas (kg)", false);
-                yield new HerdEvent.AnimalsAdded(
-                        eventId, cmd.effectiveDate(), lotId, heads, Mass.ofGrams(avgWeightGrams), EventAuthor.SELLER);
-            }
-            case ANIMALS_REMOVED -> {
-                int heads = requirePositiveHeads(cmd.headCount(), "Cabeças removidas");
-                String reason = requireBoundedText(cmd.reason(), "Motivo da saída", MAX_REASON_LENGTH);
-                yield new HerdEvent.AnimalsRemoved(
-                        eventId, cmd.effectiveDate(), lotId, heads, reason, EventAuthor.SELLER);
-            }
-            case ANIMALS_TRANSFERRED -> {
-                String targetLotId = requireBoundedText(cmd.targetLotId(), "Lote de destino", MAX_ID_LENGTH);
-                if (lotId.equals(targetLotId)) {
-                    throw new SellerValidationException("O lote de destino deve ser diferente do lote de origem.");
-                }
-                int heads = requirePositiveHeads(cmd.headCount(), "Cabeças transferidas");
-                yield new HerdEvent.AnimalsTransferred(
-                        eventId, cmd.effectiveDate(), lotId, targetLotId, heads, EventAuthor.SELLER);
-            }
-            case LOT_STOCK_CHANGED -> {
-                String targetAccountId =
-                        requireBoundedText(cmd.targetStockAccountId(), "Cocho/produto de destino", MAX_ID_LENGTH);
-                StockAccountEntity targetAccount = stockAccountRepository
-                        .findByIdAndProducerId(targetAccountId, account.getProducerId())
-                        .orElseThrow(ResourceNotFoundException::new);
-                yield new HerdEvent.LotStockChanged(
-                        eventId,
-                        cmd.effectiveDate(),
-                        lotId,
-                        DomainPersistenceMapper.toStockKey(targetAccount),
-                        EventAuthor.SELLER);
-            }
-            case LOT_WEIGHT_UPDATED -> {
-                long avgWeightGrams = DecimalInputParser.parseKilogramsToGrams(
-                        cmd.averageWeightKgRaw(), "Novo peso médio (kg)", false);
-                long gmdGrams =
-                        DecimalInputParser.parseKilogramsToGrams(cmd.dailyWeightGainKgRaw(), "Novo GMD (kg/dia)", true);
-                yield new HerdEvent.LotWeightUpdated(
-                        eventId,
-                        cmd.effectiveDate(),
-                        lotId,
-                        Mass.ofGrams(avgWeightGrams),
-                        Mass.ofGrams(gmdGrams),
-                        EventAuthor.SELLER);
-            }
-        };
+        LocalDate today = BusinessTime.today(businessClock);
+        HerdEvent event = OperationalSupport.buildHerdEvent(
+                generateSellerEventId(),
+                account,
+                today,
+                EventAuthor.SELLER,
+                cmd.eventType(),
+                cmd.effectiveDate(),
+                cmd.lotId(),
+                cmd.targetLotId(),
+                cmd.targetStockAccountId(),
+                cmd.headCount(),
+                cmd.averageWeightKgRaw(),
+                cmd.dailyWeightGainKgRaw(),
+                cmd.reason(),
+                stockAccountRepository);
 
         try {
             writeService.recordHerdEvent(account.getProducerId(), event);
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            throw new SellerValidationException(translateHerdError(ex.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException | ArithmeticException ex) {
+            throw new OperationalValidationException(OperationalSupport.translateHerdError(ex.getMessage()));
         }
-        return "Evento de rebanho registrado para o lote '" + lotId + "' em " + cmd.effectiveDate() + ".";
+        return "Evento de rebanho registrado para o lote '"
+                + OperationalSupport.primaryLotId(event)
+                + "' em "
+                + cmd.effectiveDate()
+                + ".";
     }
 
     /** Aceita explicitamente um padrão de referência na loja gerando versão incremental canônica. */
@@ -541,13 +460,16 @@ public class SellerOperationsService {
         if (preset == null) {
             throw new SellerValidationException("Selecione um padrão de referência para aceitar.");
         }
-        if (effectiveDate == null) {
-            throw new SellerValidationException("Informe a data de vigência.");
-        }
+        OperationalSupport.validateOperationalDate(
+                effectiveDate, BusinessTime.today(businessClock), "a data de vigência", true);
         long fixedGrams = 0L;
         if (preset == ReferenceDefaultPreset.FIXED_CORE_PER_HEAD) {
             fixedGrams =
                     DecimalInputParser.parseNonNegativeWholeLong(fixedGramsPerHeadRaw, "Dose fixa (g/cab/dia)", false);
+            if (fixedGrams > OperationalSupport.MAX_FIXED_GRAMS_PER_HEAD) {
+                throw new SellerValidationException(
+                        "Dose fixa (g/cab/dia) excede o limite operacional suportado (100.000 g/cab/dia).");
+            }
         }
 
         Optional<ConsumptionMetricProfileEntity> latestStore = findCanonicalStoreLatest(productId);
@@ -604,7 +526,7 @@ public class SellerOperationsService {
                 .orElseGet(() -> canonicalStoreProfileId(productId));
         int nextVersion =
                 latestStore.map(e -> Math.incrementExact(e.getVersion())).orElse(1);
-        validateMetricEffectiveDate(cmd.effectiveDate(), latestStore.orElse(null));
+        validateMetricEffectiveDate(cmd.effectiveDate(), latestStore.orElse(null), BusinessTime.today(businessClock));
 
         ConsumptionMetricProfile profile =
                 buildCustomProfile(canonicalProfileId, nextVersion, MetricSource.SELLER_METRIC, cmd);
@@ -626,7 +548,8 @@ public class SellerOperationsService {
         int nextVersion = latestClientOverride
                 .map(e -> Math.incrementExact(e.getVersion()))
                 .orElse(1);
-        validateMetricEffectiveDate(cmd.effectiveDate(), latestClientOverride.orElse(null));
+        validateMetricEffectiveDate(
+                cmd.effectiveDate(), latestClientOverride.orElse(null), BusinessTime.today(businessClock));
 
         ConsumptionMetricProfile profile =
                 buildCustomProfile(canonicalProfileId, nextVersion, MetricSource.CLIENT_OVERRIDE, cmd);
@@ -669,10 +592,9 @@ public class SellerOperationsService {
         return Optional.empty();
     }
 
-    private static void validateMetricEffectiveDate(LocalDate effectiveDate, ConsumptionMetricProfileEntity previous) {
-        if (effectiveDate == null) {
-            throw new SellerValidationException("Informe a data de vigência da métrica.");
-        }
+    private static void validateMetricEffectiveDate(
+            LocalDate effectiveDate, ConsumptionMetricProfileEntity previous, LocalDate today) {
+        OperationalSupport.validateOperationalDate(effectiveDate, today, "a data de vigência da métrica", true);
         if (previous != null && effectiveDate.isBefore(previous.getEffectiveDate())) {
             throw new SellerValidationException("A data de vigência ("
                     + effectiveDate
@@ -690,9 +612,10 @@ public class SellerOperationsService {
         if (cmd.matterBasis() == null) {
             throw new SellerValidationException("Selecione a base de matéria (Matéria natural ou Matéria seca).");
         }
-        String description = requireBoundedText(cmd.ruleDescription(), "Descrição da regra", MAX_DESCRIPTION_LENGTH);
+        String description = OperationalSupport.requireBoundedText(
+                cmd.ruleDescription(), "Descrição da regra", MAX_DESCRIPTION_LENGTH);
         long defaultGmdGrams =
-                DecimalInputParser.parseKilogramsToGrams(cmd.defaultGmdKgRaw(), "GMD padrão (kg/dia)", true);
+                OperationalSupport.parseBoundedDailyWeightGainGrams(cmd.defaultGmdKgRaw(), "GMD padrão (kg/dia)");
 
         if (cmd.bracketCount() < 1 || cmd.bracketCount() > MAX_CUSTOM_BRACKETS) {
             throw new SellerValidationException(
@@ -707,10 +630,14 @@ public class SellerOperationsService {
             SellerMetricFormCommand.MetricBracketInput input = inputs.get(i);
             long minWeightGrams = DecimalInputParser.parseKilogramsToGrams(
                     input.minWeightKgRaw(), "Faixa " + (i + 1) + " — peso mínimo (kg)", true);
+            if (minWeightGrams > OperationalSupport.MAX_ANIMAL_WEIGHT_GRAMS) {
+                throw new SellerValidationException(
+                        "Faixa " + (i + 1) + " — peso mínimo excede o limite operacional suportado (2.000 kg).");
+            }
             Optional<Mass> maxExclusive = isBlank(input.maxWeightKgRaw())
                     ? Optional.empty()
-                    : Optional.of(Mass.ofGrams(DecimalInputParser.parseKilogramsToGrams(
-                            input.maxWeightKgRaw(), "Faixa " + (i + 1) + " — peso máximo (kg)", false)));
+                    : Optional.of(Mass.ofGrams(OperationalSupport.parseBoundedAnimalWeightGrams(
+                            input.maxWeightKgRaw(), "Faixa " + (i + 1) + " — peso máximo (kg)")));
             if (i < cmd.bracketCount() - 1 && maxExclusive.isEmpty()) {
                 throw new SellerValidationException(
                         "Somente a última faixa de peso pode ficar aberta (sem peso máximo).");
@@ -781,15 +708,13 @@ public class SellerOperationsService {
                         LiveWeightRate.ofMgPerKg(minMg), LiveWeightRate.ofMgPerKg(maxMg));
             }
             case FIXED_PER_HEAD -> {
-                long minGrams = DecimalInputParser.parseNonNegativeWholeLong(
-                        minRaw, label + " — dose mínima (g/cab/dia)", true);
+                long minGrams = parseBoundedFixedGrams(minRaw, label + " — dose mínima (g/cab/dia)");
                 long maxGrams = resolveMaxBound(
                         adLibitum,
                         minGrams,
                         maxRaw,
                         "dose máxima",
-                        raw -> DecimalInputParser.parseNonNegativeWholeLong(
-                                raw, label + " — dose máxima (g/cab/dia)", true),
+                        raw -> parseBoundedFixedGrams(raw, label + " — dose máxima (g/cab/dia)"),
                         label);
                 yield new IntakeFormula.FixedPerHead(Mass.ofGrams(minGrams), Mass.ofGrams(maxGrams));
             }
@@ -823,6 +748,15 @@ public class SellerOperationsService {
                     label + ": no consumo livre (ad libitum), " + boundLabel + " deve ser maior que o mínimo.");
         }
         return maxVal;
+    }
+
+    private static long parseBoundedFixedGrams(String raw, String fieldLabel) {
+        long grams = DecimalInputParser.parseNonNegativeWholeLong(raw, fieldLabel, true);
+        if (grams > OperationalSupport.MAX_FIXED_GRAMS_PER_HEAD) {
+            throw new SellerValidationException(
+                    fieldLabel + " excede o limite operacional suportado (100.000 g/cab/dia).");
+        }
+        return grams;
     }
 
     private List<ConsumptionMetricProfile> hydrateProfiles(List<ConsumptionMetricProfileEntity> entities) {
@@ -945,25 +879,12 @@ public class SellerOperationsService {
         return map;
     }
 
-    private static String findAccountIdByKey(Map<String, StockKey> stockKeysByAccountId, StockKey targetKey) {
-        for (Map.Entry<String, StockKey> entry : stockKeysByAccountId.entrySet()) {
-            if (entry.getValue().equals(targetKey)) {
-                return entry.getKey();
-            }
-        }
-        return null;
-    }
-
     private static List<SellerStockDetailView.StockEventHistoryItem> buildStockHistory(
             List<StockEventEntity> entities, PackagingUnit unit) {
         List<SellerStockDetailView.StockEventHistoryItem> items = new ArrayList<>(entities.size());
         for (int i = entities.size() - 1; i >= 0; i--) {
             StockEventEntity entity = entities.get(i);
-            String label = switch (entity.getEventType()) {
-                case PURCHASE_ORDERED -> "Compra registrada (não soma saldo)";
-                case STOCK_DELIVERED -> "Entrega física recebida";
-                case PHYSICAL_INVENTORY_CHECK -> "Conferência física";
-            };
+            String label = OperationalSupport.stockEventTypeLabelPtBr(entity.getEventType());
             String formattedQty = FormattedStock.from(Mass.ofGrams(entity.getMassGrams()), unit)
                     .formatPtBr();
             items.add(new SellerStockDetailView.StockEventHistoryItem(
@@ -985,15 +906,8 @@ public class SellerOperationsService {
         List<SellerStockDetailView.HerdEventHistoryItem> items = new ArrayList<>(entities.size());
         for (int i = entities.size() - 1; i >= 0; i--) {
             HerdEventEntity entity = entities.get(i);
-            String summary = describeHerdEvent(entity, accountsById, productsById);
-            String label = switch (entity.getEventType()) {
-                case LOT_DECLARED -> "Declaração de lote";
-                case ANIMALS_ADDED -> "Entrada de animais";
-                case ANIMALS_REMOVED -> "Saída de animais";
-                case ANIMALS_TRANSFERRED -> "Transferência entre lotes";
-                case LOT_STOCK_CHANGED -> "Troca de cocho/produto";
-                case LOT_WEIGHT_UPDATED -> "Atualização de peso/GMD";
-            };
+            String summary = OperationalSupport.describeHerdEvent(entity, accountsById, productsById);
+            String label = OperationalSupport.herdEventTypeLabelPtBr(entity.getEventType());
             items.add(new SellerStockDetailView.HerdEventHistoryItem(
                     entity.getEventId(),
                     entity.getEffectiveDate(),
@@ -1003,58 +917,6 @@ public class SellerOperationsService {
                     entity.getAuthor().labelPtBr()));
         }
         return items;
-    }
-
-    private static String describeHerdEvent(
-            HerdEventEntity entity,
-            Map<String, StockAccountEntity> accountsById,
-            Map<String, ProductEntity> productsById) {
-        return switch (entity.getEventType()) {
-            case LOT_DECLARED ->
-                "Lote "
-                        + entity.getLotId()
-                        + ": "
-                        + entity.getHeadCount()
-                        + " cab., peso médio "
-                        + DecimalInputParser.formatGramsAsKgPtBr(entity.getAverageWeightGrams())
-                        + " kg, GMD "
-                        + DecimalInputParser.formatGramsAsKgPtBr(entity.getDailyWeightGainGrams())
-                        + " kg/dia";
-            case ANIMALS_ADDED ->
-                "Lote "
-                        + entity.getLotId()
-                        + ": +"
-                        + entity.getHeadCount()
-                        + " cab. (peso médio "
-                        + DecimalInputParser.formatGramsAsKgPtBr(entity.getAverageWeightGrams())
-                        + " kg)";
-            case ANIMALS_REMOVED ->
-                "Lote " + entity.getLotId() + ": -" + entity.getHeadCount() + " cab. (" + entity.getReason() + ")";
-            case ANIMALS_TRANSFERRED ->
-                entity.getHeadCount() + " cab. de " + entity.getLotId() + " para " + entity.getTargetLotId();
-            case LOT_STOCK_CHANGED -> {
-                StockAccountEntity target = accountsById.get(entity.getStockAccountId());
-                String targetLabel = target == null
-                        ? entity.getStockAccountId()
-                        : (productsById.containsKey(target.getProductId())
-                                        ? productsById
-                                                .get(target.getProductId())
-                                                .getName()
-                                        : target.getProductId())
-                                + " ("
-                                + target.getTroughId()
-                                + ")";
-                yield "Lote " + entity.getLotId() + " movido para " + targetLabel;
-            }
-            case LOT_WEIGHT_UPDATED ->
-                "Lote "
-                        + entity.getLotId()
-                        + ": peso "
-                        + DecimalInputParser.formatGramsAsKgPtBr(entity.getAverageWeightGrams())
-                        + " kg, GMD "
-                        + DecimalInputParser.formatGramsAsKgPtBr(entity.getDailyWeightGainGrams())
-                        + " kg/dia";
-        };
     }
 
     private static SellerStockDetailView.InconsistencyResolutionHint buildInconsistencyHint(
@@ -1077,10 +939,6 @@ public class SellerOperationsService {
                 suggestedFormatted.wholeUnits(),
                 DecimalInputParser.formatGramsAsKgInput(suggestedFormatted.remainderGrams()),
                 rec.explanationPtBr());
-    }
-
-    private static String formatMonthDay(int month, int day) {
-        return String.format("%02d/%02d", day, month);
     }
 
     private static String generateSellerEventId() {
@@ -1106,51 +964,8 @@ public class SellerOperationsService {
         }
     }
 
-    private static int requirePositiveHeads(Integer heads, String fieldLabel) {
-        if (heads == null || heads <= 0) {
-            throw new SellerValidationException(fieldLabel + " deve ser maior que zero.");
-        }
-        return heads;
-    }
-
-    private static String requireBoundedText(String raw, String fieldLabel, int maxLength) {
-        if (raw == null) {
-            throw new SellerValidationException("Informe " + fieldLabel + ".");
-        }
-        String sanitized = raw.replaceAll("[\\p{Cntrl}]+", " ").trim();
-        if (sanitized.isEmpty()) {
-            throw new SellerValidationException("Informe " + fieldLabel + ".");
-        }
-        if (sanitized.length() > maxLength) {
-            throw new SellerValidationException(fieldLabel + " deve ter no máximo " + maxLength + " caracteres.");
-        }
-        return sanitized;
-    }
-
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private static String translateHerdError(String message) {
-        if (message == null) {
-            return "Evento de rebanho inconsistente com a linha do tempo.";
-        }
-        if (message.contains("already active")) {
-            return "Já existe um lote ativo com este identificador na linha do tempo.";
-        }
-        if (message.contains("unknown or inactive lotId")) {
-            return "Lote não encontrado ou inativo nesta data na linha do tempo do produtor.";
-        }
-        if (message.contains("cannot remove more animals")) {
-            return "Não é possível remover mais cabeças do que o lote possui na data informada.";
-        }
-        if (message.contains("cannot transfer more animals")) {
-            return "Não é possível transferir mais cabeças do que o lote de origem possui na data informada.";
-        }
-        if (message.contains("fromLotId and toLotId must differ")) {
-            return "O lote de origem e o lote de destino devem ser diferentes.";
-        }
-        return "Evento de rebanho inválido para a linha do tempo atual.";
     }
 
     private static String translateMetricError(String message) {

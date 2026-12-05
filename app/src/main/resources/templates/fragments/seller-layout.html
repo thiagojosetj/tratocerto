@@ -16,6 +16,7 @@
 
 <div th:fragment="flashes">
     <div class="flash flash-ok" role="status" th:if="${successMessage != null}" th:text="${successMessage}"></div>
+    <div class="flash flash-warn" role="alert" th:if="${warningMessage != null}" th:text="${warningMessage}"></div>
     <div class="flash flash-error" role="alert" th:if="${errorMessage != null}" th:text="${errorMessage}"></div>
 </div>
 </body>

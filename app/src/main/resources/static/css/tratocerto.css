@@ -119,6 +119,12 @@ body {
     color: var(--ok);
 }
 
+.flash-warn {
+    background: var(--warn-bg);
+    border-color: #e6c68a;
+    color: var(--warn);
+}
+
 .flash-error {
     background: var(--danger-bg);
     border-color: #f3b5b5;
@@ -266,4 +272,118 @@ details {
 summary {
     cursor: pointer;
     font-weight: 600;
+}
+
+.nav-active {
+    text-decoration: underline;
+}
+
+.stock-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.95rem 1.1rem;
+    margin-bottom: 0.9rem;
+}
+
+.stock-card-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.stock-card-projection {
+    text-align: right;
+}
+
+.premise-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.6rem;
+    margin-top: 0.65rem;
+}
+
+.premise-item {
+    background: #f8f9f6;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.5rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+}
+
+.btn-block {
+    text-align: center;
+}
+
+.consent-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.8rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.consent-granted {
+    background: var(--ok-bg);
+    border-color: #9ad2b0;
+}
+
+.consent-revoked {
+    background: var(--warn-bg);
+    border-color: #e6c68a;
+}
+
+@media (max-width: 640px) {
+    .container {
+        margin: 0.75rem auto;
+        padding: 0 0.75rem 1.5rem;
+    }
+
+    .card,
+    .stock-card {
+        padding: 0.85rem 0.9rem;
+    }
+
+    button,
+    .btn,
+    input,
+    select {
+        min-height: 44px;
+    }
+
+    .nav-links a,
+    .back-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    summary {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+
+    .stock-card-projection {
+        text-align: left;
+    }
+
+    .action-row .btn-block {
+        width: 100%;
+    }
 }

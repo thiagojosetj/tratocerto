@@ -186,6 +186,9 @@ class StockProjectionEngineTest {
         assertEquals(
                 MetricSource.SELLER_METRIC,
                 sellerWinsAfterCheck.basis().metricSource().orElseThrow());
+        assertEquals(
+                sellerAfterCheck,
+                sellerWinsAfterCheck.basis().activeMetricProfile().orElseThrow());
 
         // Padrão de referência com data posterior NÃO derruba medição física anterior
         ConsumptionMetricProfile laterRef =
@@ -203,6 +206,45 @@ class StockProjectionEngineTest {
         assertEquals(
                 MetricSource.MEASURED_CHECK,
                 measuredBeatsLaterRef.basis().metricSource().orElseThrow());
+        assertEquals(
+                MetricSource.MEASURED_CHECK,
+                measuredBeatsLaterRef
+                        .basis()
+                        .activeMetricProfile()
+                        .orElseThrow()
+                        .source());
+
+        // Segunda conferência no mesmo dia sem janela de consumo mantém activeMetricProfile medido ativo
+        List<StockEvent> withSameDayCheck = new java.util.ArrayList<>(stock);
+        withSameDayCheck.add(new StockEvent.PhysicalInventoryCheck(
+                "z-check-same-day", KEY_FEED, nov04, Mass.ofKilograms(23L), EventAuthor.PRODUCER));
+        ProjectionResult afterSameDayCheck = StockProjectionEngine.project(
+                KEY_FEED,
+                nov06,
+                SACK_30,
+                withSameDayCheck,
+                herd,
+                List.of(sellerProfile),
+                CALENDAR,
+                new ReorderPolicy(3, 2),
+                60);
+        assertEquals(
+                CheckReconciliationStatus.NO_ELAPSED_CONSUMPTION_WINDOW,
+                afterSameDayCheck.basis().lastReconciliation().orElseThrow().status());
+        assertTrue(afterSameDayCheck
+                .basis()
+                .lastReconciliation()
+                .orElseThrow()
+                .recalibratedProfile()
+                .isEmpty());
+        assertEquals(
+                MetricSource.MEASURED_CHECK,
+                afterSameDayCheck.basis().activeMetricProfile().orElseThrow().source());
+
+        // Sem métrica configurada, activeMetricProfile permanece vazio
+        ProjectionResult withoutMetric = StockProjectionEngine.project(
+                KEY_FEED, nov06, SACK_30, stock, herd, List.of(), CALENDAR, new ReorderPolicy(3, 2), 60);
+        assertTrue(withoutMetric.basis().activeMetricProfile().isEmpty());
 
         // Mesma data de vigência: CLIENT_OVERRIDE (v1) deve vencer SELLER_METRIC (v5),
         // e na mesma origem/data a versão maior (v2) vence a menor (v1).
@@ -778,7 +820,28 @@ class StockProjectionEngineTest {
                 java.util.Optional.empty(),
                 java.util.Optional.empty(),
                 java.util.Optional.empty(),
+                java.util.Optional.empty(),
                 java.util.Optional.empty());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ProjectionBasis(
+                        true,
+                        LocalDate.of(2026, 11, 1),
+                        10,
+                        Mass.ZERO,
+                        Mass.ZERO,
+                        FormattedStock.from(Mass.ZERO, SACK_30),
+                        FormattedStock.from(Mass.ZERO, SACK_30),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        null));
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -790,6 +853,7 @@ class StockProjectionEngineTest {
                         Mass.ZERO,
                         FormattedStock.from(Mass.ZERO, SACK_30),
                         FormattedStock.from(Mass.ZERO, SACK_30),
+                        java.util.Optional.empty(),
                         java.util.Optional.empty(),
                         java.util.Optional.empty(),
                         java.util.Optional.empty(),
@@ -809,6 +873,7 @@ class StockProjectionEngineTest {
                         Mass.ofKilograms(30L),
                         FormattedStock.from(Mass.ofKilograms(40L), SACK_30),
                         FormattedStock.from(Mass.ofKilograms(30L), SACK_30),
+                        java.util.Optional.empty(),
                         java.util.Optional.empty(),
                         java.util.Optional.empty(),
                         java.util.Optional.empty(),
