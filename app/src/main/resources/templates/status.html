@@ -4,13 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TratoCerto</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
 </head>
 <body>
-<main>
-    <h1>TratoCerto</h1>
-    <p>Aplicação operacional com renderização no servidor.</p>
-    <p>Fuso horário de negócio: <strong th:text="${businessZone}">America/Sao_Paulo</strong></p>
-    <p><a th:href="@{/login}">Acessar sistema</a></p>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">TratoCerto</div>
+    </div>
+</header>
+<main class="container">
+    <section class="card">
+        <h1>TratoCerto</h1>
+        <p class="muted">Projeção honesta de estoque de suplemento e ração com foco em reposição no prazo.</p>
+        <p>Fuso horário de negócio: <strong th:text="${businessZone}">America/Sao_Paulo</strong></p>
+        <div class="action-row" th:if="${userRole == 'PRODUCER'}">
+            <a class="btn btn-block" th:href="@{/produtor/estoques}">Meus Estoques (Área do Produtor)</a>
+            <a class="btn btn-secondary btn-block" th:href="@{/produtor/consentimento}">Privacidade LGPD</a>
+        </div>
+        <div class="action-row" th:if="${userRole == 'SELLER'}">
+            <a class="btn btn-block" th:href="@{/vendedor/fila}">Fila de Reposição (Vendedor)</a>
+            <a class="btn btn-secondary btn-block" th:href="@{/vendedor/metricas}">Métricas de Consumo (Loja)</a>
+        </div>
+        <div class="action-row" th:if="${userRole == null}">
+            <a class="btn btn-block" th:href="@{/login}">Acessar sistema</a>
+        </div>
+    </section>
 </main>
 </body>
 </html>

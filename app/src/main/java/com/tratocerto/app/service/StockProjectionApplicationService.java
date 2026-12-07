@@ -16,16 +16,19 @@ import com.tratocerto.app.persistence.StockAccountEntity;
 import com.tratocerto.app.persistence.StockAccountRepository;
 import com.tratocerto.app.persistence.StockEventEntity;
 import com.tratocerto.app.persistence.StockEventRepository;
+import com.tratocerto.app.persistence.StockEventType;
 import com.tratocerto.domain.BusinessTime;
 import com.tratocerto.domain.ConsumptionMetricProfile;
 import com.tratocerto.domain.HerdEvent;
 import com.tratocerto.domain.PackagingUnit;
 import com.tratocerto.domain.ProjectionResult;
+import com.tratocerto.domain.ReorderPolicy;
 import com.tratocerto.domain.ReorderQueue;
 import com.tratocerto.domain.StockEvent;
 import com.tratocerto.domain.StockKey;
 import com.tratocerto.domain.StockProjectionEngine;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -102,6 +105,20 @@ public class StockProjectionApplicationService {
     }
 
     /**
+     * Lista e projeta todos os estoques pertencentes ao produtor autenticado ordenados por urgência, com carga
+     * em lote ({@code O(1)} consultas).
+     */
+    @Transactional(readOnly = true)
+    public List<StockProjectionView> producerStocks(String producerId) {
+        Objects.requireNonNull(producerId, "producerId");
+        List<StockAccountEntity> producerAccounts = stockAccountRepository.findByProducerIdOrderByIdAsc(producerId);
+        if (producerAccounts.isEmpty()) {
+            return List.of();
+        }
+        return projectAccountsBatch(List.of(producerId), producerAccounts);
+    }
+
+    /**
      * Monta a fila operacional do vendedor ordenada por urgência e data de reposição carregando dados em lote apenas
      * de produtores com consentimento LGPD ativo.
      */
@@ -116,27 +133,34 @@ public class StockProjectionApplicationService {
         if (consentedAccounts.isEmpty()) {
             return List.of();
         }
+        return projectAccountsBatch(consentedProducerIds, consentedAccounts);
+    }
 
+    private List<StockProjectionView> projectAccountsBatch(
+            List<String> producerIds, List<StockAccountEntity> accounts) {
         LocalDate today = BusinessTime.today(businessClock);
-        Map<String, ProducerEntity> producersById = indexProducers(consentedProducerIds);
+        Map<String, ProducerEntity> producersById = indexProducers(producerIds);
         Set<String> productIds = new HashSet<>();
-        List<String> accountIds = new ArrayList<>(consentedAccounts.size());
-        Map<String, StockKey> stockKeysByAccountId = new HashMap<>(consentedAccounts.size());
-        for (StockAccountEntity account : consentedAccounts) {
+        List<String> accountIds = new ArrayList<>(accounts.size());
+        Map<String, StockKey> stockKeysByAccountId = new HashMap<>(accounts.size());
+        for (StockAccountEntity account : accounts) {
             productIds.add(account.getProductId());
             accountIds.add(account.getId());
             stockKeysByAccountId.put(account.getId(), DomainPersistenceMapper.toStockKey(account));
         }
 
         Map<String, ProductEntity> productsById = indexProducts(productIds);
-        Map<String, List<StockEvent>> stockEventsByAccount = loadStockEventsByAccount(accountIds, stockKeysByAccountId);
+        Map<String, Instant> stockActivityByAccount = new HashMap<>();
+        Map<String, List<StockEvent>> stockEventsByAccount =
+                loadStockEventsByAccount(accountIds, stockKeysByAccountId, stockActivityByAccount);
+        Map<String, Instant> herdActivityByProducer = new HashMap<>();
         Map<String, List<HerdEvent>> herdEventsByProducer =
-                loadHerdEventsByProducer(consentedProducerIds, stockKeysByAccountId);
+                loadHerdEventsByProducer(producerIds, stockKeysByAccountId, herdActivityByProducer);
         MetricLookup metrics = loadBatchMetrics(productIds, accountIds);
 
-        Map<StockKey, StockProjectionView> viewsByKey = new HashMap<>(consentedAccounts.size());
-        List<ProjectionResult> unsortedResults = new ArrayList<>(consentedAccounts.size());
-        for (StockAccountEntity account : consentedAccounts) {
+        Map<StockKey, StockProjectionView> viewsByKey = new HashMap<>(accounts.size());
+        List<ProjectionResult> unsortedResults = new ArrayList<>(accounts.size());
+        for (StockAccountEntity account : accounts) {
             ProducerEntity producer = producersById.get(account.getProducerId());
             ProductEntity product = productsById.get(account.getProductId());
             if (producer == null || product == null) {
@@ -144,6 +168,11 @@ public class StockProjectionApplicationService {
             }
             List<ConsumptionMetricProfile> applicableMetrics =
                     metrics.forAccount(account.getProductId(), account.getId());
+            Instant latestActivity = maxInstant(
+                    stockActivityByAccount.get(account.getId()),
+                    maxInstant(
+                            herdActivityByProducer.get(account.getProducerId()),
+                            metrics.latestActivityForAccount(account.getProductId(), account.getId())));
             StockProjectionView view = computeProjectionView(
                     account,
                     today,
@@ -151,7 +180,8 @@ public class StockProjectionApplicationService {
                     product,
                     stockEventsByAccount.getOrDefault(account.getId(), List.of()),
                     herdEventsByProducer.getOrDefault(account.getProducerId(), List.of()),
-                    applicableMetrics);
+                    applicableMetrics,
+                    latestActivity);
             viewsByKey.put(view.result().stockKey(), view);
             unsortedResults.add(view.result());
         }
@@ -166,13 +196,42 @@ public class StockProjectionApplicationService {
         ProductEntity product =
                 productRepository.findById(account.getProductId()).orElseThrow(ResourceNotFoundException::new);
         StockKey stockKey = DomainPersistenceMapper.toStockKey(account);
-        List<StockEvent> stockEvents =
-                stockEventRepository.findByStockAccountIdOrderByEventDateAscEventIdAsc(account.getId()).stream()
-                        .map(entity -> DomainPersistenceMapper.toStockEvent(entity, stockKey))
-                        .toList();
-        List<HerdEvent> herdEvents = loadProducerHerdEvents(account.getProducerId());
-        List<ConsumptionMetricProfile> metricProfiles = loadApplicableMetrics(account.getProductId(), account.getId());
-        return computeProjectionView(account, asOfDate, producer, product, stockEvents, herdEvents, metricProfiles);
+        List<StockEventEntity> stockEntities =
+                stockEventRepository.findByStockAccountIdOrderByEventDateAscEventIdAsc(account.getId());
+        Instant latestStockActivity = null;
+        List<StockEvent> stockEvents = new ArrayList<>(stockEntities.size());
+        for (StockEventEntity entity : stockEntities) {
+            if (entity.getEventType() != StockEventType.PURCHASE_ORDERED) {
+                latestStockActivity = maxInstant(latestStockActivity, entity.getRecordedAt());
+            }
+            stockEvents.add(DomainPersistenceMapper.toStockEvent(entity, stockKey));
+        }
+
+        List<StockAccountEntity> producerAccounts =
+                stockAccountRepository.findByProducerIdOrderByIdAsc(account.getProducerId());
+        Map<String, StockKey> stockKeysByAccountId = new HashMap<>(producerAccounts.size());
+        for (StockAccountEntity producerAccount : producerAccounts) {
+            stockKeysByAccountId.put(producerAccount.getId(), DomainPersistenceMapper.toStockKey(producerAccount));
+        }
+        List<HerdEventEntity> herdEntities =
+                herdEventRepository.findByProducerIdOrderByEffectiveDateAscEventIdAsc(account.getProducerId());
+        Instant latestHerdActivity = null;
+        List<HerdEvent> herdEvents = new ArrayList<>(herdEntities.size());
+        for (HerdEventEntity entity : herdEntities) {
+            latestHerdActivity = maxInstant(latestHerdActivity, entity.getRecordedAt());
+            herdEvents.add(DomainPersistenceMapper.toHerdEvent(entity, stockKeysByAccountId));
+        }
+
+        List<ConsumptionMetricProfileEntity> profileEntities =
+                metricProfileRepository.findApplicableForStockAccount(account.getProductId(), account.getId());
+        Instant latestMetricActivity = null;
+        for (ConsumptionMetricProfileEntity entity : profileEntities) {
+            latestMetricActivity = maxInstant(latestMetricActivity, entity.getRecordedAt());
+        }
+        List<ConsumptionMetricProfile> metricProfiles = hydrateMetricProfiles(profileEntities);
+        Instant latestActivity = maxInstant(latestStockActivity, maxInstant(latestHerdActivity, latestMetricActivity));
+        return computeProjectionView(
+                account, asOfDate, producer, product, stockEvents, herdEvents, metricProfiles, latestActivity);
     }
 
     private StockProjectionView computeProjectionView(
@@ -182,9 +241,11 @@ public class StockProjectionApplicationService {
             ProductEntity product,
             List<StockEvent> stockEvents,
             List<HerdEvent> herdEvents,
-            List<ConsumptionMetricProfile> metricProfiles) {
+            List<ConsumptionMetricProfile> metricProfiles,
+            Instant latestMaterialActivityAt) {
         StockKey stockKey = DomainPersistenceMapper.toStockKey(account);
         PackagingUnit packagingUnit = DomainPersistenceMapper.toPackagingUnit(product);
+        ReorderPolicy reorderPolicy = DomainPersistenceMapper.toReorderPolicy(account);
         ProjectionResult result = StockProjectionEngine.project(
                 stockKey,
                 asOfDate,
@@ -193,10 +254,16 @@ public class StockProjectionApplicationService {
                 herdEvents,
                 metricProfiles,
                 DomainPersistenceMapper.toSeasonCalendar(account),
-                DomainPersistenceMapper.toReorderPolicy(account),
+                reorderPolicy,
                 DEFAULT_HORIZON_DAYS);
         return new StockProjectionView(
-                account.getId(), producer.getOperationalLabel(), product.getName(), account.getTroughId(), result);
+                account.getId(),
+                producer.getOperationalLabel(),
+                product.getName(),
+                account.getTroughId(),
+                reorderPolicy,
+                latestMaterialActivityAt,
+                result);
     }
 
     private Map<String, ProducerEntity> indexProducers(List<String> producerIds) {
@@ -216,10 +283,18 @@ public class StockProjectionApplicationService {
     }
 
     private Map<String, List<StockEvent>> loadStockEventsByAccount(
-            List<String> accountIds, Map<String, StockKey> stockKeysByAccountId) {
+            List<String> accountIds,
+            Map<String, StockKey> stockKeysByAccountId,
+            Map<String, Instant> stockActivityByAccount) {
         Map<String, List<StockEvent>> grouped = new HashMap<>();
         for (StockEventEntity entity :
                 stockEventRepository.findByStockAccountIdInOrderByStockAccountIdAscEventDateAscEventIdAsc(accountIds)) {
+            if (entity.getEventType() != StockEventType.PURCHASE_ORDERED) {
+                stockActivityByAccount.merge(
+                        entity.getStockAccountId(),
+                        entity.getRecordedAt(),
+                        StockProjectionApplicationService::maxNonNullInstant);
+            }
             StockKey key = stockKeysByAccountId.get(entity.getStockAccountId());
             grouped.computeIfAbsent(entity.getStockAccountId(), ignored -> new ArrayList<>())
                     .add(DomainPersistenceMapper.toStockEvent(entity, key));
@@ -228,42 +303,33 @@ public class StockProjectionApplicationService {
     }
 
     private Map<String, List<HerdEvent>> loadHerdEventsByProducer(
-            List<String> producerIds, Map<String, StockKey> stockKeysByAccountId) {
+            List<String> producerIds,
+            Map<String, StockKey> stockKeysByAccountId,
+            Map<String, Instant> herdActivityByProducer) {
         Map<String, List<HerdEvent>> grouped = new HashMap<>();
         for (HerdEventEntity entity :
                 herdEventRepository.findByProducerIdInOrderByProducerIdAscEffectiveDateAscEventIdAsc(producerIds)) {
+            herdActivityByProducer.merge(
+                    entity.getProducerId(),
+                    entity.getRecordedAt(),
+                    StockProjectionApplicationService::maxNonNullInstant);
             grouped.computeIfAbsent(entity.getProducerId(), ignored -> new ArrayList<>())
                     .add(DomainPersistenceMapper.toHerdEvent(entity, stockKeysByAccountId));
         }
         return grouped;
     }
 
-    private List<HerdEvent> loadProducerHerdEvents(String producerId) {
-        List<StockAccountEntity> accounts = stockAccountRepository.findByProducerIdOrderByIdAsc(producerId);
-        Map<String, StockKey> stockKeysByAccountId = new HashMap<>(accounts.size());
-        for (StockAccountEntity account : accounts) {
-            stockKeysByAccountId.put(account.getId(), DomainPersistenceMapper.toStockKey(account));
-        }
-        return herdEventRepository.findByProducerIdOrderByEffectiveDateAscEventIdAsc(producerId).stream()
-                .map(entity -> DomainPersistenceMapper.toHerdEvent(entity, stockKeysByAccountId))
-                .toList();
-    }
-
-    private List<ConsumptionMetricProfile> loadApplicableMetrics(String productId, String stockAccountId) {
-        List<ConsumptionMetricProfileEntity> profileEntities =
-                metricProfileRepository.findApplicableForStockAccount(productId, stockAccountId);
-        return hydrateMetricProfiles(profileEntities);
-    }
-
     private MetricLookup loadBatchMetrics(Set<String> productIds, List<String> accountIds) {
         List<ConsumptionMetricProfileEntity> profileEntities =
                 metricProfileRepository.findApplicableForStockAccounts(productIds, accountIds);
         if (profileEntities.isEmpty()) {
-            return new MetricLookup(Map.of(), Map.of());
+            return new MetricLookup(Map.of(), Map.of(), Map.of(), Map.of());
         }
         Map<Long, List<ConsumptionMetricBracketEntity>> bracketsByRowId = groupBracketsByRowId(profileEntities);
         Map<String, List<ConsumptionMetricProfile>> storeByProduct = new HashMap<>();
         Map<String, List<ConsumptionMetricProfile>> clientByAccount = new HashMap<>();
+        Map<String, Instant> storeActivityByProduct = new HashMap<>();
+        Map<String, Instant> clientActivityByAccount = new HashMap<>();
         for (ConsumptionMetricProfileEntity entity : profileEntities) {
             ConsumptionMetricProfile profile = DomainPersistenceMapper.toMetricProfile(
                     entity, bracketsByRowId.getOrDefault(entity.getId(), List.of()));
@@ -271,13 +337,21 @@ public class StockProjectionApplicationService {
                 storeByProduct
                         .computeIfAbsent(entity.getProductId(), ignored -> new ArrayList<>())
                         .add(profile);
+                storeActivityByProduct.merge(
+                        entity.getProductId(),
+                        entity.getRecordedAt(),
+                        StockProjectionApplicationService::maxNonNullInstant);
             } else {
                 clientByAccount
                         .computeIfAbsent(entity.getStockAccountId(), ignored -> new ArrayList<>())
                         .add(profile);
+                clientActivityByAccount.merge(
+                        entity.getStockAccountId(),
+                        entity.getRecordedAt(),
+                        StockProjectionApplicationService::maxNonNullInstant);
             }
         }
-        return new MetricLookup(storeByProduct, clientByAccount);
+        return new MetricLookup(storeByProduct, clientByAccount, storeActivityByProduct, clientActivityByAccount);
     }
 
     private List<ConsumptionMetricProfile> hydrateMetricProfiles(List<ConsumptionMetricProfileEntity> profileEntities) {
@@ -308,9 +382,29 @@ public class StockProjectionApplicationService {
         return bracketsByProfileRowId;
     }
 
+    private static Instant maxInstant(Instant left, Instant right) {
+        if (left == null) {
+            return right;
+        }
+        if (right == null) {
+            return left;
+        }
+        return left.isAfter(right) ? left : right;
+    }
+
+    private static Instant maxNonNullInstant(Instant left, Instant right) {
+        return left.isAfter(right) ? left : right;
+    }
+
     private record MetricLookup(
             Map<String, List<ConsumptionMetricProfile>> storeByProduct,
-            Map<String, List<ConsumptionMetricProfile>> clientByAccount) {
+            Map<String, List<ConsumptionMetricProfile>> clientByAccount,
+            Map<String, Instant> storeActivityByProduct,
+            Map<String, Instant> clientActivityByAccount) {
+
+        private Instant latestActivityForAccount(String productId, String stockAccountId) {
+            return maxInstant(storeActivityByProduct.get(productId), clientActivityByAccount.get(stockAccountId));
+        }
 
         private List<ConsumptionMetricProfile> forAccount(String productId, String stockAccountId) {
             List<ConsumptionMetricProfile> store = storeByProduct.getOrDefault(productId, List.of());
