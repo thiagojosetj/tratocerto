@@ -3,7 +3,7 @@ package com.tratocerto.app.service;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Resumo consolidado da visão inicial do produtor com contadores, consentimento LGPD e estoques projetados. */
+/** Resumo consolidado da visão inicial do produtor com contadores, consentimento LGPD, avisos e estoques. */
 public record ProducerStocksSummary(
         String producerOperationalLabel,
         LocalDate today,
@@ -12,4 +12,5 @@ public record ProducerStocksSummary(
         int depletedCount,
         int reorderNowCount,
         int attentionCount,
-        int okCount) {}
+        int okCount,
+        int pendingAlertCount) {}

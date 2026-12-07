@@ -3,6 +3,7 @@ package com.tratocerto.app.web;
 import com.tratocerto.app.persistence.HerdEventType;
 import com.tratocerto.app.persistence.LgpdConsentStatus;
 import com.tratocerto.app.security.AuthenticatedUser;
+import com.tratocerto.app.service.InAppAlertService;
 import com.tratocerto.app.service.LgpdConsentService;
 import com.tratocerto.app.service.OperationalValidationException;
 import com.tratocerto.app.service.PhysicalCheckFeedback;
@@ -30,11 +31,15 @@ public class ProducerStockController {
 
     private final ProducerOperationsService producerOperationsService;
     private final LgpdConsentService lgpdConsentService;
+    private final InAppAlertService inAppAlertService;
 
     public ProducerStockController(
-            ProducerOperationsService producerOperationsService, LgpdConsentService lgpdConsentService) {
+            ProducerOperationsService producerOperationsService,
+            LgpdConsentService lgpdConsentService,
+            InAppAlertService inAppAlertService) {
         this.producerOperationsService = producerOperationsService;
         this.lgpdConsentService = lgpdConsentService;
+        this.inAppAlertService = inAppAlertService;
     }
 
     /** Redireciona a raiz da área do produtor para a listagem mobile dos seus estoques. */
@@ -50,6 +55,7 @@ public class ProducerStockController {
         ProducerStocksSummary summary = producerOperationsService.loadStocksSummary(producerId);
         model.addAttribute("summary", summary);
         model.addAttribute("views", summary.views());
+        model.addAttribute("pendingAlertCount", summary.pendingAlertCount());
         return "producer-stocks";
     }
 
@@ -61,6 +67,7 @@ public class ProducerStockController {
         ProducerStockDetailView detail = producerOperationsService.loadStockDetail(producerId, stockAccountId);
         model.addAttribute("detail", detail);
         model.addAttribute("view", detail.projectionView());
+        model.addAttribute("pendingAlertCount", inAppAlertService.countProducerPendingAlerts(producerId));
         return "producer-stock-detail";
     }
 
@@ -130,6 +137,7 @@ public class ProducerStockController {
         String producerId = requireProducerId(user);
         model.addAttribute("granted", lgpdConsentService.isSellerVisibilityGranted(producerId));
         model.addAttribute("history", lgpdConsentService.historyForProducer(producerId));
+        model.addAttribute("pendingAlertCount", inAppAlertService.countProducerPendingAlerts(producerId));
         return "producer-consent";
     }
 

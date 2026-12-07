@@ -17,6 +17,7 @@ import com.tratocerto.app.persistence.StockAccountRepository;
 import com.tratocerto.app.persistence.StockEventEntity;
 import com.tratocerto.app.persistence.StockEventRepository;
 import com.tratocerto.app.persistence.StockEventType;
+import com.tratocerto.app.persistence.UserRole;
 import com.tratocerto.domain.BusinessTime;
 import com.tratocerto.domain.CheckReconciliationResult;
 import com.tratocerto.domain.ConsumptionMetricProfile;
@@ -86,6 +87,7 @@ public class SellerOperationsService {
     private final HerdEventRepository herdEventRepository;
     private final ConsumptionMetricProfileRepository metricProfileRepository;
     private final ConsumptionMetricBracketRepository metricBracketRepository;
+    private final InAppAlertService inAppAlertService;
     private final Clock businessClock;
 
     public SellerOperationsService(
@@ -99,6 +101,7 @@ public class SellerOperationsService {
             HerdEventRepository herdEventRepository,
             ConsumptionMetricProfileRepository metricProfileRepository,
             ConsumptionMetricBracketRepository metricBracketRepository,
+            InAppAlertService inAppAlertService,
             Clock businessClock) {
         this.projectionService = projectionService;
         this.writeService = writeService;
@@ -110,6 +113,7 @@ public class SellerOperationsService {
         this.herdEventRepository = herdEventRepository;
         this.metricProfileRepository = metricProfileRepository;
         this.metricBracketRepository = metricBracketRepository;
+        this.inAppAlertService = inAppAlertService;
         this.businessClock = businessClock;
     }
 
@@ -118,13 +122,15 @@ public class SellerOperationsService {
     public SellerQueueSummary loadQueueSummary() {
         List<StockProjectionView> views = projectionService.sellerReorderQueue();
         OperationalSupport.AlertCounts counts = OperationalSupport.AlertCounts.from(views);
+        int pendingAlerts = inAppAlertService.countPendingAlerts(views, UserRole.SELLER);
         return new SellerQueueSummary(
                 BusinessTime.today(businessClock),
                 views,
                 counts.depleted(),
                 counts.reorderNow(),
                 counts.attention(),
-                counts.ok());
+                counts.ok(),
+                pendingAlerts);
     }
 
     /**
@@ -199,6 +205,7 @@ public class SellerOperationsService {
 
         SellerStockDetailView.InconsistencyResolutionHint inconsistencyHint =
                 buildInconsistencyHint(projectionView.result(), unit);
+        InAppAlertView activeAlert = inAppAlertService.buildSingleAlertView(projectionView, UserRole.SELLER);
 
         return new SellerStockDetailView(
                 projectionView,
@@ -216,7 +223,8 @@ public class SellerOperationsService {
                 accountOptions,
                 recentStockEvents,
                 recentHerdEvents,
-                inconsistencyHint);
+                inconsistencyHint,
+                activeAlert);
     }
 
     /** Lista todos os produtos da loja e o estado atual de suas métricas de consumo (sem N+1). */

@@ -33,6 +33,14 @@
         <a class="btn btn-secondary" th:href="@{/produtor/consentimento}">Gerenciar LGPD</a>
     </section>
 
+    <section class="alert-banner" th:if="${summary.pendingAlertCount() > 0}">
+        <div>
+            <strong>Avisos internos pendentes:</strong>
+            <span th:text="${summary.pendingAlertCount()} + (${summary.pendingAlertCount()} == 1 ? ' aviso ativo aguarda sua ciência.' : ' avisos ativos aguardam sua ciência.')">Avisos</span>
+        </div>
+        <a class="btn" th:href="@{/produtor/avisos}">Ver meus avisos</a>
+    </section>
+
     <section class="grid-cards">
         <div class="stat-card">
             <div class="muted">Zerado / insuficiente</div>

@@ -348,6 +348,101 @@ summary {
     border-color: #e6c68a;
 }
 
+.nav-badge {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.42rem;
+    border-radius: 999px;
+    background: #ffffff;
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.alert-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: var(--warn-bg);
+    border: 1px solid #e6c68a;
+    border-radius: 6px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.alert-banner .btn {
+    margin-top: 0;
+}
+
+.alert-banner-detail {
+    align-items: flex-end;
+}
+
+.alert-card {
+    background: #fbfcfa;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.9rem 1rem;
+    margin-top: 0.85rem;
+}
+
+.alert-card-inconsistency {
+    border-color: #e2a2a2;
+    background: #fffafa;
+}
+
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.filter-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #ffffff;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.filter-pill:hover {
+    background: #eef4ef;
+}
+
+.filter-pill-active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.filter-pill-active:hover {
+    background: var(--accent-hover);
+}
+
+.ack-inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    flex: 1 1 260px;
+    align-items: center;
+}
+
+.ack-inline-form input[type="text"] {
+    flex: 1 1 180px;
+}
+
+.ack-inline-form button {
+    margin-top: 0;
+}
+
 @media (max-width: 640px) {
     .container {
         margin: 0.75rem auto;
@@ -355,7 +450,8 @@ summary {
     }
 
     .card,
-    .stock-card {
+    .stock-card,
+    .alert-card {
         padding: 0.85rem 0.9rem;
     }
 
@@ -367,7 +463,8 @@ summary {
     }
 
     .nav-links a,
-    .back-link {
+    .back-link,
+    .filter-pill {
         min-height: 44px;
         display: inline-flex;
         align-items: center;
@@ -383,7 +480,8 @@ summary {
         text-align: left;
     }
 
-    .action-row .btn-block {
+    .action-row .btn-block,
+    .ack-inline-form .btn-block {
         width: 100%;
     }
 }

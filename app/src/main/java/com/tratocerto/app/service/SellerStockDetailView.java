@@ -22,7 +22,8 @@ public record SellerStockDetailView(
         List<ProducerAccountOption> producerAccounts,
         List<StockEventHistoryItem> recentStockEvents,
         List<HerdEventHistoryItem> recentHerdEvents,
-        InconsistencyResolutionHint inconsistencyHint) {
+        InconsistencyResolutionHint inconsistencyHint,
+        InAppAlertView activeAlert) {
 
     /** Lote ativo em uma data de referência para exibição e seleção em eventos. */
     public record ActiveLotView(

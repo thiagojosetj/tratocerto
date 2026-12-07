@@ -25,7 +25,8 @@ public record ProducerStockDetailView(
         List<ProducerAccountOption> producerAccounts,
         List<StockEventHistoryItem> recentStockEvents,
         List<HerdEventHistoryItem> recentHerdEvents,
-        InconsistencySummary inconsistencySummary) {
+        InconsistencySummary inconsistencySummary,
+        InAppAlertView activeAlert) {
 
     /** Lote ativo em uma data de referência para exibição e seleção em eventos. */
     public record ActiveLotView(

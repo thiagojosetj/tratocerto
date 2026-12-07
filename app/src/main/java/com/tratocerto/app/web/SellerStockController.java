@@ -3,6 +3,7 @@ package com.tratocerto.app.web;
 import com.tratocerto.app.persistence.FormulaType;
 import com.tratocerto.app.persistence.HerdEventType;
 import com.tratocerto.app.persistence.StockEventType;
+import com.tratocerto.app.service.InAppAlertService;
 import com.tratocerto.app.service.OperationalValidationException;
 import com.tratocerto.app.service.PhysicalCheckFeedback;
 import com.tratocerto.app.service.SellerHerdEventCommand;
@@ -30,9 +31,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class SellerStockController {
 
     private final SellerOperationsService sellerOperationsService;
+    private final InAppAlertService inAppAlertService;
 
-    public SellerStockController(SellerOperationsService sellerOperationsService) {
+    public SellerStockController(SellerOperationsService sellerOperationsService, InAppAlertService inAppAlertService) {
         this.sellerOperationsService = sellerOperationsService;
+        this.inAppAlertService = inAppAlertService;
     }
 
     /** Exibe a fila operacional de reposição ordenada contendo somente produtores com consentimento LGPD ativo. */
@@ -41,6 +44,7 @@ public class SellerStockController {
         SellerQueueSummary summary = sellerOperationsService.loadQueueSummary();
         model.addAttribute("summary", summary);
         model.addAttribute("views", summary.views());
+        model.addAttribute("pendingAlertCount", summary.pendingAlertCount());
         return "seller-queue";
     }
 
@@ -50,6 +54,7 @@ public class SellerStockController {
         SellerStockDetailView detail = sellerOperationsService.loadStockDetail(stockAccountId);
         model.addAttribute("detail", detail);
         model.addAttribute("view", detail.projectionView());
+        model.addAttribute("pendingAlertCount", inAppAlertService.countSellerPendingAlerts());
         return "seller-stock-detail";
     }
 
@@ -162,6 +167,7 @@ public class SellerStockController {
         }
         model.addAttribute("matterBases", MatterBasis.values());
         model.addAttribute("formulaTypes", FormulaType.values());
+        model.addAttribute("pendingAlertCount", inAppAlertService.countSellerPendingAlerts());
         return "seller-stock-metrics";
     }
 

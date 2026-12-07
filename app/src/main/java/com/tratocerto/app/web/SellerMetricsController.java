@@ -1,6 +1,7 @@
 package com.tratocerto.app.web;
 
 import com.tratocerto.app.persistence.FormulaType;
+import com.tratocerto.app.service.InAppAlertService;
 import com.tratocerto.app.service.OperationalValidationException;
 import com.tratocerto.app.service.ReferenceDefaultPreset;
 import com.tratocerto.app.service.SellerOperationsService;
@@ -25,15 +26,19 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class SellerMetricsController {
 
     private final SellerOperationsService sellerOperationsService;
+    private final InAppAlertService inAppAlertService;
 
-    public SellerMetricsController(SellerOperationsService sellerOperationsService) {
+    public SellerMetricsController(
+            SellerOperationsService sellerOperationsService, InAppAlertService inAppAlertService) {
         this.sellerOperationsService = sellerOperationsService;
+        this.inAppAlertService = inAppAlertService;
     }
 
     /** Lista o catálogo de produtos da loja e o estado de suas métricas de consumo. */
     @GetMapping
     public String listStoreMetrics(Model model) {
         model.addAttribute("products", sellerOperationsService.listStoreProductMetricSummaries());
+        model.addAttribute("pendingAlertCount", inAppAlertService.countSellerPendingAlerts());
         return "seller-metrics-list";
     }
 
@@ -50,6 +55,7 @@ public class SellerMetricsController {
         model.addAttribute("presets", ReferenceDefaultPreset.values());
         model.addAttribute("matterBases", MatterBasis.values());
         model.addAttribute("formulaTypes", FormulaType.values());
+        model.addAttribute("pendingAlertCount", inAppAlertService.countSellerPendingAlerts());
         return "seller-product-metrics";
     }
 

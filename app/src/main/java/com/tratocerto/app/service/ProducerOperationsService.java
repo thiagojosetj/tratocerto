@@ -11,6 +11,7 @@ import com.tratocerto.app.persistence.StockAccountEntity;
 import com.tratocerto.app.persistence.StockAccountRepository;
 import com.tratocerto.app.persistence.StockEventEntity;
 import com.tratocerto.app.persistence.StockEventRepository;
+import com.tratocerto.app.persistence.UserRole;
 import com.tratocerto.domain.BusinessTime;
 import com.tratocerto.domain.CheckReconciliationResult;
 import com.tratocerto.domain.ConsumptionMetricProfile;
@@ -52,6 +53,7 @@ public class ProducerOperationsService {
     private final StockAccountRepository stockAccountRepository;
     private final StockEventRepository stockEventRepository;
     private final HerdEventRepository herdEventRepository;
+    private final InAppAlertService inAppAlertService;
     private final Clock businessClock;
 
     public ProducerOperationsService(
@@ -63,6 +65,7 @@ public class ProducerOperationsService {
             StockAccountRepository stockAccountRepository,
             StockEventRepository stockEventRepository,
             HerdEventRepository herdEventRepository,
+            InAppAlertService inAppAlertService,
             Clock businessClock) {
         this.projectionService = projectionService;
         this.writeService = writeService;
@@ -72,6 +75,7 @@ public class ProducerOperationsService {
         this.stockAccountRepository = stockAccountRepository;
         this.stockEventRepository = stockEventRepository;
         this.herdEventRepository = herdEventRepository;
+        this.inAppAlertService = inAppAlertService;
         this.businessClock = businessClock;
     }
 
@@ -83,6 +87,7 @@ public class ProducerOperationsService {
         List<StockProjectionView> views = projectionService.producerStocks(producerId);
         OperationalSupport.AlertCounts counts = OperationalSupport.AlertCounts.from(views);
         boolean granted = lgpdConsentService.isSellerVisibilityGranted(producerId);
+        int pendingAlerts = inAppAlertService.countPendingAlerts(views, UserRole.PRODUCER);
         return new ProducerStocksSummary(
                 producer.getOperationalLabel(),
                 BusinessTime.today(businessClock),
@@ -91,7 +96,8 @@ public class ProducerOperationsService {
                 counts.depleted(),
                 counts.reorderNow(),
                 counts.attention(),
-                counts.ok());
+                counts.ok(),
+                pendingAlerts);
     }
 
     /**
@@ -181,6 +187,7 @@ public class ProducerOperationsService {
         boolean granted = lgpdConsentService.isSellerVisibilityGranted(producerId);
         ProducerStockDetailView.InconsistencySummary inconsistencySummary =
                 buildInconsistencySummary(projectionView.result(), unit);
+        InAppAlertView activeAlert = inAppAlertService.buildSingleAlertView(projectionView, UserRole.PRODUCER);
 
         return new ProducerStockDetailView(
                 projectionView,
@@ -201,7 +208,8 @@ public class ProducerOperationsService {
                 accountOptions,
                 recentStockEvents,
                 recentHerdEvents,
-                inconsistencySummary);
+                inconsistencySummary,
+                activeAlert);
     }
 
     /** Registra conferência física rápida realizada pelo produtor autenticado (HTTP 404 caso conta alheia). */

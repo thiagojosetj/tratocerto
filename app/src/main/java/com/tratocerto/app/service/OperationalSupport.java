@@ -278,6 +278,20 @@ final class OperationalSupport {
         return sanitized;
     }
 
+    static String parseOptionalBoundedText(String raw, String fieldLabel, int maxLength) {
+        if (raw == null) {
+            return null;
+        }
+        String sanitized = raw.replaceAll("[\\p{Cntrl}]+", " ").trim();
+        if (sanitized.isEmpty()) {
+            return null;
+        }
+        if (sanitized.length() > maxLength) {
+            throw new OperationalValidationException(fieldLabel + " deve ter no máximo " + maxLength + " caracteres.");
+        }
+        return sanitized;
+    }
+
     static String translateHerdError(String message) {
         if (message == null) {
             return "Evento de rebanho inconsistente com a linha do tempo.";

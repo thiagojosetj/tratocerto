@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Avisos Internos (Vendedor)</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/seller-layout :: header('alerts')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Avisos Internos no Aplicativo — Vendedor</h1>
+        <p class="muted">
+            Referência: <strong th:text="${center.today()}"></strong> (America/Sao_Paulo).
+            Exibe apenas clientes com consentimento LGPD vigente. Avisos de reposição disparam quando
+            <code>dias_restantes &lt;= entrega + folga</code> e sempre exibem <strong>projeções</strong> com sua base completa
+            (canais externos como WhatsApp/SMS/e-mail seguem fora do escopo).
+        </p>
+        <div class="filter-bar" role="navigation" aria-label="Filtrar avisos do vendedor">
+            <a th:href="@{/vendedor/avisos(filtro='TODOS')}"
+               th:class="${activeFilter == 'TODOS'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Todos</a>
+            <a th:href="@{/vendedor/avisos(filtro='REPOSICAO')}"
+               th:class="${activeFilter == 'REPOSICAO'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Reposição / Zerado</a>
+            <a th:href="@{/vendedor/avisos(filtro='INCONSISTENCIA')}"
+               th:class="${activeFilter == 'INCONSISTENCIA'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Inconsistências</a>
+            <a th:href="@{/vendedor/avisos(filtro='PENDENCIAS')}"
+               th:class="${activeFilter == 'PENDENCIAS'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Dados Pendentes</a>
+        </div>
+    </section>
+
+    <section class="grid-cards">
+        <div class="stat-card">
+            <div class="muted">Pendentes de ciência</div>
+            <div class="stat-value" th:text="${center.pendingCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Zerado / insuficiente hoje</div>
+            <div class="stat-value" th:text="${center.depletedCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Ponto de reposição</div>
+            <div class="stat-value" th:text="${center.reorderNowCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Inconsistência física</div>
+            <div class="stat-value" th:text="${center.inconsistencyCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Dados pendentes</div>
+            <div class="stat-value" th:text="${center.dataPendingCount()}">0</div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Pendentes de Ciência</h2>
+        <p class="muted" th:if="${#lists.isEmpty(pendingAlerts)}">Nenhum aviso pendente de ciência nesta seleção.</p>
+        <th:block th:each="item : ${pendingAlerts}">
+            <article th:replace="~{fragments/alert-card :: card(${item}, true, true)}"></article>
+        </th:block>
+    </section>
+
+    <section class="card">
+        <h2>Avisos Ativos com Ciência Registrada</h2>
+        <p class="muted">
+            Registrar ciência apenas marca que o aviso foi visto nesta condição; se a situação mudar ou agravar, um novo aviso volta a ficar pendente.
+        </p>
+        <p class="muted" th:if="${#lists.isEmpty(acknowledgedAlerts)}">Nenhum aviso ativo já marcado como ciente nesta seleção.</p>
+        <th:block th:each="item : ${acknowledgedAlerts}">
+            <article th:replace="~{fragments/alert-card :: card(${item}, true, false)}"></article>
+        </th:block>
+    </section>
+
+    <section class="card">
+        <details>
+            <summary>Histórico imutável de ciências do vendedor (<span th:text="${#lists.size(center.recentAcknowledgements())}">0</span>)</summary>
+            <p class="muted" th:if="${#lists.isEmpty(center.recentAcknowledgements())}">Nenhuma ciência registrada para clientes com LGPD ativo.</p>
+            <div class="table-scroll" th:if="${!#lists.isEmpty(center.recentAcknowledgements())}" style="margin-top:0.65rem;">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Registrado em</th>
+                        <th>Cliente / Produto</th>
+                        <th>Categoria</th>
+                        <th>Referência</th>
+                        <th>Observação</th>
+                        <th>Estado atual</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="ack : ${center.recentAcknowledgements()}">
+                        <td th:text="${ack.formattedTimestampPtBr()}">Data</td>
+                        <td th:text="${ack.producerOperationalLabel()} + ' — ' + ${ack.productName()} + ' (' + ${ack.troughId()} + ')'">Estoque</td>
+                        <td th:text="${ack.alertCategory().labelPtBr()}">Categoria</td>
+                        <td th:text="${ack.asOfDate()}">Data ref</td>
+                        <td th:text="${ack.note() != null ? ack.note() : '—'}">—</td>
+                        <td th:text="${ack.matchesCurrentCondition() ? 'Condição vigente' : 'Condição superada'}">Estado</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </section>
+</main>
+</body>
+</html>

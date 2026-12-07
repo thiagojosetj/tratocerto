@@ -7,6 +7,8 @@
         <nav class="nav-links" aria-label="Navegação do produtor">
             <a th:href="@{/produtor/estoques}"
                th:classappend="${activeNav == 'stocks'} ? ' nav-active' : ''">Meus Estoques</a>
+            <a th:href="@{/produtor/avisos}"
+               th:classappend="${activeNav == 'alerts'} ? ' nav-active' : ''">Avisos<span class="nav-badge" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount}">0</span></a>
             <a th:href="@{/produtor/consentimento}"
                th:classappend="${activeNav == 'consent'} ? ' nav-active' : ''">Privacidade LGPD</a>
             <form th:action="@{/logout}" method="post" style="display:inline;margin:0;">

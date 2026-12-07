@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<article th:fragment="card(item, isSeller, pendingSection)"
+         th:class="${item.alert().category().name() == 'UNRESOLVED_INCONSISTENCY'} ? 'alert-card alert-card-inconsistency' : 'alert-card'">
+    <div class="stock-card-top">
+        <div>
+            <h3 style="margin:0;font-size:1.05rem;">
+                <span th:if="${isSeller}" th:text="${item.producerOperationalLabel()} + ' — '">Cliente — </span>
+                <span th:text="${item.productName()} + ' (' + ${item.troughId()} + ')'">Produto (cocho)</span>
+            </h3>
+            <div style="margin-top:0.35rem;">
+                <span th:class="'badge badge-' + ${item.alert().alertLevel().name()}"
+                      th:text="${item.alert().category().labelPtBr()}">Categoria</span>
+                <span class="badge badge-source"
+                      th:if="${item.acknowledged()}"
+                      th:text="'Ciente em ' + ${item.acknowledgedTimestampPtBr()}">Ciente</span>
+                <span class="badge badge-REORDER_NOW"
+                      th:if="${item.hasPriorCycleAcknowledgement()}">Condição alterada desde ciência anterior</span>
+            </div>
+        </div>
+        <div class="stock-card-projection">
+            <strong th:text="${item.alert().formatDaysRemainingPtBr()}">Projeção</strong>
+            <div class="muted" th:if="${item.alert().earliestDepletionDate().isPresent()}">
+                <span th:text="${item.alert().adLibitum() and item.alert().latestDepletionDate().isEmpty() ? 'Esgotamento previsto a partir de: ' : 'Esgotamento previsto: '}">Esgotamento previsto: </span>
+                <span th:text="${item.alert().earliestDepletionDate().get()}"></span>
+                <span th:if="${item.alert().adLibitum() and item.alert().latestDepletionDate().isPresent() and !item.alert().latestDepletionDate().get().equals(item.alert().earliestDepletionDate().get())}"
+                      th:text="' a ' + ${item.alert().latestDepletionDate().get()}"></span>
+            </div>
+        </div>
+    </div>
+
+    <p style="margin:0.55rem 0 0.3rem;"><strong th:text="${item.alert().headlinePtBr()}">Título do aviso</strong></p>
+    <p class="muted" style="margin:0 0 0.55rem;" th:text="${item.alert().triggerBasisPtBr()}">Critério disparado</p>
+
+    <div class="inconsistency-box" style="margin:0.5rem 0;padding:0.65rem 0.8rem;"
+         th:if="${item.alert().category().name() == 'UNRESOLVED_INCONSISTENCY'}">
+        <strong>Inconsistência física pendente:</strong> projeção suspensa até resolução humana explícita no detalhe do estoque.
+    </div>
+
+    <div class="premise-grid">
+        <div class="premise-item">
+            <span class="muted">Saldo base</span>
+            <strong th:text="${item.alert().basis().formattedMinStock().formatPtBr()}">0</strong>
+            <span th:if="${item.alert().adLibitum() and !item.alert().basis().formattedMinStock().equals(item.alert().basis().formattedMaxStock())}"
+                  th:text="' a ' + ${item.alert().basis().formattedMaxStock().formatPtBr()}"></span>
+        </div>
+        <div class="premise-item">
+            <span class="muted">Rebanho neste cocho</span>
+            <strong th:text="${item.alert().basis().totalHeadCount()} + (${item.alert().basis().totalHeadCount()} == 1 ? ' cabeça' : ' cabeças')">0 cabeças</strong>
+        </div>
+        <div class="premise-item">
+            <span class="muted">Métrica aplicada</span>
+            <strong th:text="${item.alert().basis().metricSource().isPresent() ? item.alert().basis().metricSource().get().labelPtBr() + ' v' + item.alert().basis().metricVersion().orElse(0) : 'Não configurada'}">Origem</strong>
+            <span class="muted" th:if="${item.alert().basis().matterBasis().isPresent()}"
+                  th:text="${item.alert().basis().matterBasis().get().labelPtBr()}"></span>
+        </div>
+        <div class="premise-item">
+            <span class="muted">Janela e última conferência</span>
+            <strong th:text="${item.alert().formatReorderWindowPtBr()}">Janela</strong>
+            <span class="muted"
+                  th:text="${item.alert().basis().lastPhysicalCheckDate().isPresent() ? 'Conferência: ' + item.alert().basis().lastPhysicalCheckDate().get() : 'Nunca conferido'}">Conferência</span>
+        </div>
+    </div>
+
+    <p class="muted" style="margin:0.55rem 0 0;"
+       th:if="${item.acknowledged() and item.acknowledgedNote() != null}">
+        Observação registrada: <strong th:text="${item.acknowledgedNote()}">Observação</strong>
+    </p>
+
+    <div class="action-row" style="align-items:flex-end;">
+        <a class="btn btn-secondary btn-block"
+           th:href="${isSeller} ? @{/vendedor/estoques/{id}(id=${item.stockAccountId()})} : @{/produtor/estoques/{id}(id=${item.stockAccountId()})}">
+            Abrir estoque e premissas
+        </a>
+        <form class="ack-inline-form"
+              th:if="${pendingSection and !item.acknowledged()}"
+              th:action="${isSeller} ? @{/vendedor/avisos/{id}/ciente(id=${item.stockAccountId()})} : @{/produtor/avisos/{id}/ciente(id=${item.stockAccountId()})}"
+              method="post">
+            <input type="text" name="note" maxlength="240" placeholder="Observação opcional (ex.: pedido separado)">
+            <button type="submit" class="btn-block">Registrar ciência</button>
+        </form>
+    </div>
+</article>
+
+<section class="alert-banner alert-banner-detail"
+         th:fragment="detailBanner(activeAlert, isSeller, stockAccountId)"
+         th:if="${activeAlert != null}">
+    <div style="flex:1 1 260px;">
+        <div>
+            <span th:class="'badge badge-' + ${activeAlert.alert().alertLevel().name()}"
+                  th:text="${activeAlert.alert().category().labelPtBr()}">Aviso</span>
+            <span class="badge badge-source"
+                  th:if="${activeAlert.acknowledged()}"
+                  th:text="'Ciente em ' + ${activeAlert.acknowledgedTimestampPtBr()}">Ciente</span>
+            <span class="badge badge-REORDER_NOW"
+                  th:if="${activeAlert.hasPriorCycleAcknowledgement()}">Condição alterada desde ciência anterior</span>
+        </div>
+        <p style="margin:0.45rem 0 0.2rem;"><strong th:text="${activeAlert.alert().headlinePtBr()}">Aviso</strong></p>
+        <p class="muted" style="margin:0;" th:text="${activeAlert.alert().triggerBasisPtBr()}">Critério</p>
+        <p class="muted" style="margin:0.3rem 0 0;"
+           th:if="${activeAlert.acknowledged() and activeAlert.acknowledgedNote() != null}">
+            Observação registrada: <strong th:text="${activeAlert.acknowledgedNote()}">Observação</strong>
+        </p>
+    </div>
+    <form class="ack-inline-form"
+          th:if="${!activeAlert.acknowledged()}"
+          th:action="${isSeller} ? @{/vendedor/avisos/{id}/ciente(id=${stockAccountId})} : @{/produtor/avisos/{id}/ciente(id=${stockAccountId})}"
+          method="post">
+        <input type="hidden" name="redirectTo" value="detail">
+        <input type="text" name="note" maxlength="240" placeholder="Observação opcional">
+        <button type="submit" class="btn-block">Registrar ciência</button>
+    </form>
+</section>
+</body>
+</html>

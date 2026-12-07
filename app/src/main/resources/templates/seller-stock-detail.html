@@ -88,6 +88,8 @@
         </div>
     </section>
 
+    <section th:replace="~{fragments/alert-card :: detailBanner(${detail.activeAlert()}, true, ${view.stockAccountId()})}"></section>
+
     <section class="inconsistency-box" th:if="${detail.inconsistencyHint() != null}">
         <h2>Inconsistência Física Pendente de Resolução (Projeção Suspensa)</h2>
         <p th:text="${detail.inconsistencyHint().explanationPtBr()}">Explicação</p>

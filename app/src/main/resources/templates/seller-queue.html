@@ -20,6 +20,14 @@
         </p>
     </section>
 
+    <section class="alert-banner" th:if="${summary != null and summary.pendingAlertCount() > 0}">
+        <div>
+            <strong>Avisos internos pendentes:</strong>
+            <span th:text="${summary.pendingAlertCount()} + (${summary.pendingAlertCount()} == 1 ? ' aviso ativo aguarda ciência.' : ' avisos ativos aguardam ciência.')">Avisos</span>
+        </div>
+        <a class="btn" th:href="@{/vendedor/avisos}">Abrir central de avisos</a>
+    </section>
+
     <section class="grid-cards" th:if="${summary != null}">
         <div class="stat-card">
             <div class="muted">Zerado / insuficiente hoje</div>

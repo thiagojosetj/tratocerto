@@ -5,8 +5,12 @@
     <div class="topbar-inner">
         <div class="brand">TratoCerto — Painel do Vendedor</div>
         <nav class="nav-links" aria-label="Navegação do vendedor">
-            <a th:href="@{/vendedor/fila}">Fila de Reposição</a>
-            <a th:href="@{/vendedor/metricas}">Métricas de Consumo (Loja)</a>
+            <a th:href="@{/vendedor/fila}"
+               th:classappend="${activeNav == 'queue'} ? ' nav-active' : ''">Fila de Reposição</a>
+            <a th:href="@{/vendedor/avisos}"
+               th:classappend="${activeNav == 'alerts'} ? ' nav-active' : ''">Avisos<span class="nav-badge" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount}">0</span></a>
+            <a th:href="@{/vendedor/metricas}"
+               th:classappend="${activeNav == 'metrics'} ? ' nav-active' : ''">Métricas de Consumo (Loja)</a>
             <form th:action="@{/logout}" method="post" style="display:inline;margin:0;">
                 <button type="submit" class="btn-logout">Sair</button>
             </form>
