@@ -1,5 +1,6 @@
 package com.tratocerto.app;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -48,6 +50,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -92,6 +95,9 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
 
     @Autowired
     private StockWriteService writeService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private AuthenticatedUser producerAPrincipal;
     private AuthenticatedUser producerBPrincipal;
@@ -395,5 +401,60 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
         assertEquals(2, history.size());
         assertEquals(LgpdConsentStatus.REVOKED, history.get(0).getStatus());
         assertEquals(LgpdConsentStatus.GRANTED, history.get(1).getStatus());
+    }
+
+    @Test
+    void invalidatesActiveSessionImmediatelyWhenUserIsDisabledAndEmitsSecurityHeaders() throws Exception {
+        Instant now = AS_OF_DATE.atTime(12, 0).atZone(BusinessTime.ZONE_ID).toInstant();
+        if (!appUserRepository.existsById("sec-u-revoke-live")) {
+            appUserRepository.saveAndFlush(new AppUserEntity(
+                    "sec-u-revoke-live",
+                    "produtor-revogacao-ao-vivo",
+                    passwordEncoder.encode("senha-teste-revogacao"),
+                    UserRole.PRODUCER,
+                    "sec-prod-a",
+                    true,
+                    now));
+        } else {
+            jdbcTemplate.update("UPDATE app_users SET enabled = TRUE WHERE id = ?", "sec-u-revoke-live");
+        }
+
+        // 1. Login real com usuário ativo abre sessão funcional
+        MvcResult loginResult = mockMvc.perform(
+                        formLogin("/login").user("produtor-revogacao-ao-vivo").password("senha-teste-revogacao"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"))
+                .andReturn();
+        MockHttpSession activeSession =
+                (MockHttpSession) loginResult.getRequest().getSession(false);
+
+        mockMvc.perform(get("/produtor/consentimento").session(activeSession))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", containsString("script-src 'none'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("Cache-Control", containsString("no-store")));
+
+        // 2. Desativar conta no banco invalida imediatamente a sessão HTTP já aberta (F2-18)
+        jdbcTemplate.update("UPDATE app_users SET enabled = FALSE WHERE id = ?", "sec-u-revoke-live");
+
+        mockMvc.perform(get("/produtor/consentimento").session(activeSession))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?disabled"));
+        assertTrue(activeSession.isInvalid());
+
+        // Nova requisição após invalidação é tratada como não autenticada
+        mockMvc.perform(get("/produtor/estoques/sec-sa-a"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        String disabledLoginHtml = mockMvc.perform(get("/login").param("disabled", ""))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertTrue(disabledLoginHtml.contains("Acesso desativado"));
     }
 }

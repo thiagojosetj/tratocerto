@@ -16,6 +16,7 @@
     <section class="card" style="max-width:440px;margin:0 auto;">
         <h1>TratoCerto — Acesso</h1>
         <p class="flash flash-error" role="alert" th:if="${param.error}">Usuário ou senha inválidos.</p>
+        <p class="flash flash-error" role="alert" th:if="${param.disabled}">Acesso desativado. Entre em contato com a loja para reativação.</p>
         <p class="flash flash-ok" role="status" th:if="${param.logout}">Sessão encerrada.</p>
         <form th:action="@{/login}" method="post">
             <div>
