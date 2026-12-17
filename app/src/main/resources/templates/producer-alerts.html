@@ -9,7 +9,7 @@
 <body>
 <header th:replace="~{fragments/producer-layout :: header('alerts')}"></header>
 
-<main class="container">
+<main id="conteudo-principal" tabindex="-1" class="container">
     <div th:replace="~{fragments/producer-layout :: flashes}"></div>
 
     <section class="card">
@@ -24,13 +24,17 @@
         </p>
         <div class="filter-bar" role="navigation" aria-label="Filtrar meus avisos">
             <a th:href="@{/produtor/avisos(filtro='TODOS')}"
-               th:class="${activeFilter == 'TODOS'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Todos</a>
+               th:class="${activeFilter == 'TODOS'} ? 'filter-pill filter-pill-active' : 'filter-pill'"
+               th:attr="aria-current=${activeFilter == 'TODOS' ? 'true' : null}">Todos</a>
             <a th:href="@{/produtor/avisos(filtro='REPOSICAO')}"
-               th:class="${activeFilter == 'REPOSICAO'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Reposição / Zerado</a>
+               th:class="${activeFilter == 'REPOSICAO'} ? 'filter-pill filter-pill-active' : 'filter-pill'"
+               th:attr="aria-current=${activeFilter == 'REPOSICAO' ? 'true' : null}">Reposição / Zerado</a>
             <a th:href="@{/produtor/avisos(filtro='INCONSISTENCIA')}"
-               th:class="${activeFilter == 'INCONSISTENCIA'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Inconsistências</a>
+               th:class="${activeFilter == 'INCONSISTENCIA'} ? 'filter-pill filter-pill-active' : 'filter-pill'"
+               th:attr="aria-current=${activeFilter == 'INCONSISTENCIA' ? 'true' : null}">Inconsistências</a>
             <a th:href="@{/produtor/avisos(filtro='PENDENCIAS')}"
-               th:class="${activeFilter == 'PENDENCIAS'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Dados Pendentes</a>
+               th:class="${activeFilter == 'PENDENCIAS'} ? 'filter-pill filter-pill-active' : 'filter-pill'"
+               th:attr="aria-current=${activeFilter == 'PENDENCIAS' ? 'true' : null}">Dados Pendentes</a>
         </div>
     </section>
 
@@ -93,12 +97,12 @@
                 <table>
                     <thead>
                     <tr>
-                        <th>Registrado em</th>
-                        <th>Produto / Cocho</th>
-                        <th>Categoria</th>
-                        <th>Referência</th>
-                        <th>Observação</th>
-                        <th>Estado atual</th>
+                        <th scope="col">Registrado em</th>
+                        <th scope="col">Produto / Cocho</th>
+                        <th scope="col">Categoria</th>
+                        <th scope="col">Referência</th>
+                        <th scope="col">Observação</th>
+                        <th scope="col">Estado atual</th>
                     </tr>
                     </thead>
                     <tbody>

@@ -2,18 +2,23 @@
 <html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
 <body>
 <header class="topbar" th:fragment="header(activeNav)">
+    <a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>
     <div class="topbar-inner">
         <div class="brand">TratoCerto — Painel do Vendedor</div>
         <nav class="nav-links" aria-label="Navegação do vendedor">
             <a th:href="@{/vendedor/fila}"
-               th:classappend="${activeNav == 'queue'} ? ' nav-active' : ''">Fila de Reposição</a>
+               th:classappend="${activeNav == 'queue'} ? ' nav-active' : ''"
+               th:attr="aria-current=${activeNav == 'queue' ? 'page' : null}">Fila de Reposição</a>
             <a th:href="@{/vendedor/avisos}"
-               th:classappend="${activeNav == 'alerts'} ? ' nav-active' : ''">Avisos<span class="nav-badge" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount}">0</span></a>
+               th:classappend="${activeNav == 'alerts'} ? ' nav-active' : ''"
+               th:attr="aria-current=${activeNav == 'alerts' ? 'page' : null}">Avisos<span class="nav-badge" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount}">0</span><span class="sr-only" th:if="${pendingAlertCount != null and pendingAlertCount > 0}"> pendentes</span></a>
             <a th:href="@{/vendedor/relatorios}"
-               th:classappend="${activeNav == 'reports'} ? ' nav-active' : ''">Relatórios</a>
+               th:classappend="${activeNav == 'reports'} ? ' nav-active' : ''"
+               th:attr="aria-current=${activeNav == 'reports' ? 'page' : null}">Relatórios</a>
             <a th:href="@{/vendedor/metricas}"
-               th:classappend="${activeNav == 'metrics'} ? ' nav-active' : ''">Métricas de Consumo (Loja)</a>
-            <form th:action="@{/logout}" method="post" style="display:inline;margin:0;">
+               th:classappend="${activeNav == 'metrics'} ? ' nav-active' : ''"
+               th:attr="aria-current=${activeNav == 'metrics' ? 'page' : null}">Métricas de Consumo (Loja)</a>
+            <form class="logout-form" th:action="@{/logout}" method="post">
                 <button type="submit" class="btn-logout">Sair</button>
             </form>
         </nav>

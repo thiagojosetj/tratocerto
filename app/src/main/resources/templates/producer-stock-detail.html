@@ -9,7 +9,7 @@
 <body>
 <header th:replace="~{fragments/producer-layout :: header('stocks')}"></header>
 
-<main class="container">
+<main id="conteudo-principal" tabindex="-1" class="container">
     <div th:replace="~{fragments/producer-layout :: flashes}"></div>
 
     <section class="card">
@@ -158,10 +158,10 @@
             <table>
                 <thead>
                 <tr>
-                    <th>Lote</th>
-                    <th>Cabeças</th>
-                    <th>Peso médio hoje (kg)</th>
-                    <th>GMD (kg/dia)</th>
+                    <th scope="col">Lote</th>
+                    <th scope="col">Cabeças</th>
+                    <th scope="col">Peso médio hoje (kg)</th>
+                    <th scope="col">GMD (kg/dia)</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -350,10 +350,10 @@
                 <table>
                     <thead>
                     <tr>
-                        <th>Data</th>
-                        <th>Evento</th>
-                        <th>Quantidade</th>
-                        <th>Autor</th>
+                        <th scope="col">Data</th>
+                        <th scope="col">Evento</th>
+                        <th scope="col">Quantidade</th>
+                        <th scope="col">Autor</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -379,10 +379,10 @@
                 <table>
                     <thead>
                     <tr>
-                        <th>Data</th>
-                        <th>Evento</th>
-                        <th>Resumo</th>
-                        <th>Autor</th>
+                        <th scope="col">Data</th>
+                        <th scope="col">Evento</th>
+                        <th scope="col">Resumo</th>
+                        <th scope="col">Autor</th>
                     </tr>
                     </thead>
                     <tbody>

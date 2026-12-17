@@ -9,7 +9,7 @@
 <body>
 <header th:replace="~{fragments/seller-layout :: header('queue')}"></header>
 
-<main class="container">
+<main id="conteudo-principal" tabindex="-1" class="container">
     <div th:replace="~{fragments/seller-layout :: flashes}"></div>
 
     <section class="card">
@@ -53,13 +53,13 @@
             <table>
                 <thead>
                 <tr>
-                    <th>Cliente / Produto (Cocho)</th>
-                    <th>Situação</th>
-                    <th>Projeção de Duração</th>
-                    <th>Data de Reposição</th>
-                    <th>Saldo Base</th>
-                    <th>Rebanho / Métrica Aplicada</th>
-                    <th>Última Conferência</th>
+                    <th scope="col">Cliente / Produto (Cocho)</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">Projeção de Duração</th>
+                    <th scope="col">Data de Reposição</th>
+                    <th scope="col">Saldo Base</th>
+                    <th scope="col">Rebanho / Métrica Aplicada</th>
+                    <th scope="col">Última Conferência</th>
                 </tr>
                 </thead>
                 <tbody>

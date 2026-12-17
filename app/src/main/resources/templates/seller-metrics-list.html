@@ -9,7 +9,7 @@
 <body>
 <header th:replace="~{fragments/seller-layout :: header('metrics')}"></header>
 
-<main class="container">
+<main id="conteudo-principal" tabindex="-1" class="container">
     <div th:replace="~{fragments/seller-layout :: flashes}"></div>
 
     <section class="card">
@@ -23,13 +23,13 @@
             <table>
                 <thead>
                 <tr>
-                    <th>Produto</th>
-                    <th>Embalagem</th>
-                    <th>Proveniência e Versão</th>
-                    <th>Base / Regime</th>
-                    <th>Vigência</th>
-                    <th>Regra Aplicada</th>
-                    <th>Ação</th>
+                    <th scope="col">Produto</th>
+                    <th scope="col">Embalagem</th>
+                    <th scope="col">Proveniência e Versão</th>
+                    <th scope="col">Base / Regime</th>
+                    <th scope="col">Vigência</th>
+                    <th scope="col">Regra Aplicada</th>
+                    <th scope="col">Ação</th>
                 </tr>
                 </thead>
                 <tbody>

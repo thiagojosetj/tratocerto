@@ -77,7 +77,9 @@
               th:if="${pendingSection and !item.acknowledged()}"
               th:action="${isSeller} ? @{/vendedor/avisos/{id}/ciente(id=${item.stockAccountId()})} : @{/produtor/avisos/{id}/ciente(id=${item.stockAccountId()})}"
               method="post">
-            <input type="text" name="note" maxlength="240" placeholder="Observação opcional (ex.: pedido separado)">
+            <input type="text" name="note" maxlength="240"
+                   aria-label="Observação opcional da ciência"
+                   placeholder="Observação opcional (ex.: pedido separado)">
             <button type="submit" class="btn-block">Registrar ciência</button>
         </form>
     </div>
@@ -108,7 +110,9 @@
           th:action="${isSeller} ? @{/vendedor/avisos/{id}/ciente(id=${stockAccountId})} : @{/produtor/avisos/{id}/ciente(id=${stockAccountId})}"
           method="post">
         <input type="hidden" name="redirectTo" value="detail">
-        <input type="text" name="note" maxlength="240" placeholder="Observação opcional">
+        <input type="text" name="note" maxlength="240"
+               aria-label="Observação opcional da ciência"
+               placeholder="Observação opcional">
         <button type="submit" class="btn-block">Registrar ciência</button>
     </form>
 </section>
