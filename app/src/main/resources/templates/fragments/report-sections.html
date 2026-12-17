@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section class="grid-cards" th:fragment="summaryCards(measuredCount, inconsistencyCount, openOnlyCount, insufficientCount)">
+    <div class="stat-card">
+        <div class="muted">Com medição física</div>
+        <div class="stat-value" th:text="${measuredCount}">0</div>
+    </div>
+    <div class="stat-card">
+        <div class="muted">Inconsistência pendente</div>
+        <div class="stat-value" th:text="${inconsistencyCount}">0</div>
+    </div>
+    <div class="stat-card">
+        <div class="muted">Somente em aberto</div>
+        <div class="stat-value" th:text="${openOnlyCount}">0</div>
+    </div>
+    <div class="stat-card">
+        <div class="muted">Dados insuficientes</div>
+        <div class="stat-value" th:text="${insufficientCount}">0</div>
+    </div>
+</section>
+
+<div th:fragment="detailBody(detail, report, isSeller)">
+    <section class="inconsistency-box" th:if="${report.hasUnresolvedInconsistency()}">
+        <h2>Inconsistência Física Pendente no Histórico</h2>
+        <p th:text="${report.summaryNotePtBr()}">Resumo</p>
+        <p class="muted">
+            Períodos inconsistentes são exibidos explicitamente e excluídos das somas de consumo real medido até resolução
+            no detalhe do estoque (nunca são descartados em silêncio).
+        </p>
+        <a class="btn btn-secondary"
+           th:href="${isSeller} ? @{/vendedor/estoques/{id}(id=${detail.stockAccountId()})} : @{/produtor/estoques/{id}(id=${detail.stockAccountId()})}">
+            Ir para conferência / resolução no estoque
+        </a>
+    </section>
+
+    <section class="card">
+        <h2>Comparativo Consolidado (Projetado × Declarado × Medido)</h2>
+        <p class="muted" th:text="${report.summaryNotePtBr()}">Resumo</p>
+        <div class="premise-grid">
+            <div class="premise-item">
+                <span class="muted">1. Projetado pela Loja / Padrão</span>
+                <strong th:text="${report.storeAggregate().formatProjectedTotalPtBr()}">Projeção</strong>
+                <span class="muted" th:text="${report.storeAggregate().formatProjectedPerHeadPtBr()}">—</span>
+                <span class="muted" th:text="${report.storeAggregate().formatSourceSummaryPtBr()}">Origem</span>
+                <span class="muted" th:text="${report.storeAggregate().notePtBr()}">Nota</span>
+                <span class="muted"
+                      th:if="${report.storeAggregate().comparableMeasuredPeriods() > 0 and report.storeAggregate().comparableMeasuredPeriods() < report.storeAggregate().totalMeasuredPeriods()}"
+                      th:text="'Medido nos mesmos períodos: ' + ${report.storeAggregate().formatComparableMeasuredTotalPtBr()} + ' (' + ${report.storeAggregate().formatComparableMeasuredPerHeadPtBr()} + ')'">Comparável</span>
+                <span class="badge"
+                      th:if="${report.storeAggregate().variance().isPresent()}"
+                      th:classappend="' badge-variance-' + ${report.storeAggregate().variance().get().status().name()}"
+                      th:text="${report.storeAggregate().variance().get().summaryPtBr()}">Desvio</span>
+            </div>
+            <div class="premise-item">
+                <span class="muted">2. Declarado no Cliente (Sobrescrita)</span>
+                <strong th:text="${report.clientDeclaredAggregate().formatProjectedTotalPtBr()}">Declarado</strong>
+                <span class="muted" th:text="${report.clientDeclaredAggregate().formatProjectedPerHeadPtBr()}">—</span>
+                <span class="muted" th:text="${report.clientDeclaredAggregate().formatSourceSummaryPtBr()}">Origem</span>
+                <span class="muted" th:text="${report.clientDeclaredAggregate().notePtBr()}">Nota</span>
+                <span class="muted"
+                      th:if="${report.clientDeclaredAggregate().comparableMeasuredPeriods() > 0 and report.clientDeclaredAggregate().comparableMeasuredPeriods() < report.clientDeclaredAggregate().totalMeasuredPeriods()}"
+                      th:text="'Medido nos mesmos períodos: ' + ${report.clientDeclaredAggregate().formatComparableMeasuredTotalPtBr()} + ' (' + ${report.clientDeclaredAggregate().formatComparableMeasuredPerHeadPtBr()} + ')'">Comparável</span>
+                <span class="badge"
+                      th:if="${report.clientDeclaredAggregate().variance().isPresent()}"
+                      th:classappend="' badge-variance-' + ${report.clientDeclaredAggregate().variance().get().status().name()}"
+                      th:text="${report.clientDeclaredAggregate().variance().get().summaryPtBr()}">Desvio</span>
+            </div>
+            <div class="premise-item">
+                <span class="muted">3. Consumo Real Medido (Conferências)</span>
+                <strong th:text="${report.formatTotalMeasuredPtBr()}">Medido</strong>
+                <span class="muted" th:text="${report.formatOverallMeasuredPerHeadPtBr()}">—</span>
+                <span class="muted"
+                      th:text="${report.measuredPeriodsCount()} + ' período(s) medido(s) · ' + ${report.totalMeasuredHeadDays()} + ' cabeça-dias'">Base</span>
+                <span class="muted"
+                      th:text="${report.lastPhysicalCheckDate().isPresent() ? 'Última conferência: ' + report.lastPhysicalCheckDate().get() : 'Nenhuma conferência registrada'}">Conf</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="card" th:if="${report.openPeriod().isPresent()}">
+        <h2>Período Atual em Aberto (Projeção até <span th:text="${report.asOfDate()}">data</span>)</h2>
+        <th:block th:with="open=${report.openPeriod().get()}">
+            <p>
+                <span class="badge badge-report-OPEN_PROJECTION_ONLY" th:text="${open.status().labelPtBr()}">Em aberto</span>
+                <span class="muted"
+                      th:text="' · ' + ${open.startDate()} + ' a ' + ${open.endDate()} + ' (' + ${open.elapsedDays()} + ' dia(s), ' + ${open.headDays()} + ' cabeça-dias)'"></span>
+            </p>
+            <div class="premise-grid">
+                <div class="premise-item">
+                    <span class="muted">Projetado Loja / Padrão</span>
+                    <strong th:text="${open.storeProjected().formatTotalPtBr()}">Projeção</strong>
+                    <span class="muted" th:text="${open.storeProjected().formatPerHeadPtBr()}">—</span>
+                    <span class="muted" th:text="${open.storeProjected().formatSourceSummaryPtBr()}">Origem</span>
+                </div>
+                <div class="premise-item">
+                    <span class="muted">Declarado no Cliente</span>
+                    <strong th:text="${open.clientDeclared().formatTotalPtBr()}">Declarado</strong>
+                    <span class="muted" th:text="${open.clientDeclared().formatPerHeadPtBr()}">—</span>
+                    <span class="muted" th:text="${open.clientDeclared().formatSourceSummaryPtBr()}">Origem</span>
+                </div>
+                <div class="premise-item">
+                    <span class="muted">Consumo Medido</span>
+                    <strong th:text="${open.measured().formatConsumedPtBr()}">Aguardando</strong>
+                    <span class="muted" th:text="${open.measured().explanationPtBr()}">Explicação</span>
+                </div>
+            </div>
+        </th:block>
+    </section>
+
+    <section class="card">
+        <h2>Linha do Tempo de Períodos Fechados por Conferência Física</h2>
+        <p class="muted" th:if="${#lists.isEmpty(detail.displayedClosedPeriods())}">
+            Nenhuma conferência física registrada para este estoque até o momento.
+        </p>
+        <div class="action-row"
+             style="margin-bottom:0.75rem;align-items:center;"
+             th:if="${!detail.showingAllPeriods() and detail.totalClosedPeriods() > #lists.size(detail.displayedClosedPeriods())}">
+            <span class="muted"
+                  th:text="'Exibindo os ' + ${#lists.size(detail.displayedClosedPeriods())} + ' períodos mais recentes de ' + ${detail.totalClosedPeriods()} + ' (totais consolidados acima consideram todos).'">Paginação</span>
+            <a class="btn btn-secondary"
+               th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}"
+               th:text="'Ver todos os ' + ${detail.totalClosedPeriods()} + ' períodos'">Ver todos</a>
+        </div>
+        <article class="stock-card"
+                 th:each="period : ${detail.displayedClosedPeriods()}"
+                 th:classappend="${period.status().isInconsistent()} ? ' alert-card-inconsistency' : ''">
+            <div class="stock-card-top">
+                <div>
+                    <strong th:text="'Período ' + ${period.periodIndex()} + ': ' + ${period.startDate()} + ' → ' + ${period.endDate()}">Período</strong>
+                    <div class="muted"
+                         th:text="${period.elapsedDays()} + ' dia(s) · ' + ${period.activeHerdDays()} + ' dia(s) com rebanho · ' + ${period.headDays()} + ' cabeça-dias'">Base</div>
+                </div>
+                <span class="badge"
+                      th:classappend="${period.status().isInconsistent()} ? ' badge-report-UNRESOLVED_INCONSISTENCY' : ' badge-source'"
+                      th:text="${period.status().labelPtBr()}">Status</span>
+            </div>
+
+            <div class="premise-grid">
+                <div class="premise-item">
+                    <span class="muted">Loja / Padrão</span>
+                    <strong th:text="${period.storeProjected().formatTotalPtBr()}">Projeção</strong>
+                    <span class="muted" th:text="${period.storeProjected().formatPerHeadPtBr()}">—</span>
+                    <span class="muted" th:text="${period.storeProjected().formatSourceSummaryPtBr()}">Origem</span>
+                    <span class="badge"
+                          th:if="${period.measuredVsStoreVariance().isPresent()}"
+                          th:classappend="' badge-variance-' + ${period.measuredVsStoreVariance().get().status().name()}"
+                          th:text="${period.measuredVsStoreVariance().get().summaryPtBr()}">Desvio</span>
+                </div>
+                <div class="premise-item">
+                    <span class="muted">Declarado no Cliente</span>
+                    <strong th:text="${period.clientDeclared().formatTotalPtBr()}">Declarado</strong>
+                    <span class="muted" th:text="${period.clientDeclared().formatPerHeadPtBr()}">—</span>
+                    <span class="muted" th:text="${period.clientDeclared().formatSourceSummaryPtBr()}">Origem</span>
+                    <span class="badge"
+                          th:if="${period.measuredVsClientVariance().isPresent()}"
+                          th:classappend="' badge-variance-' + ${period.measuredVsClientVariance().get().status().name()}"
+                          th:text="${period.measuredVsClientVariance().get().summaryPtBr()}">Desvio</span>
+                </div>
+                <div class="premise-item">
+                    <span class="muted">Real Medido</span>
+                    <strong th:text="${period.measured().formatConsumedPtBr()}">Medido</strong>
+                    <span class="muted" th:text="${period.measured().formatPerHeadPtBr()}">—</span>
+                    <span class="muted"
+                          th:if="${period.measured().checkAuthor().isPresent()}"
+                          th:text="'Conferido por: ' + ${period.measured().checkAuthor().get().labelPtBr()}">Autor</span>
+                    <span class="muted" th:text="${period.measured().explanationPtBr()}">Explicação</span>
+                </div>
+            </div>
+        </article>
+    </section>
+
+    <section class="card">
+        <h2>Auditoria de Versões de Métricas Aplicáveis</h2>
+        <details>
+            <summary>Métricas da Loja / Padrão (<span th:text="${detail.totalStoreMetricVersions()}">0</span> versões)</summary>
+            <p class="muted" th:if="${#lists.isEmpty(detail.storeMetricHistory())}">Nenhuma métrica da loja configurada para este produto.</p>
+            <p class="muted"
+               th:if="${!detail.showingAllPeriods() and detail.totalStoreMetricVersions() > #lists.size(detail.storeMetricHistory())}">
+                Exibindo as <span th:text="${#lists.size(detail.storeMetricHistory())}">0</span> versões mais recentes de
+                <span th:text="${detail.totalStoreMetricVersions()}">0</span>.
+                <a th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}">Ver histórico completo</a>
+            </p>
+            <div class="table-scroll" th:if="${!#lists.isEmpty(detail.storeMetricHistory())}" style="margin-top:0.65rem;">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Vigência</th>
+                        <th>Origem / Versão</th>
+                        <th>Base</th>
+                        <th>Regra</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="item : ${detail.storeMetricHistory()}">
+                        <td>
+                            <span th:text="${item.effectiveDate()}">Data</span>
+                            <span class="badge badge-source" th:if="${item.futureScheduled()}">Futura</span>
+                        </td>
+                        <td th:text="${item.sourceLabelPtBr()} + ' (v' + ${item.version()} + ')'">Origem</td>
+                        <td th:text="${item.matterBasisLabelPtBr()} + (${item.adLibitum()} ? ' · ad libitum' : ' · controlado')">Base</td>
+                        <td th:text="${item.ruleDescription()}">Regra</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </details>
+
+        <details>
+            <summary>Sobrescritas Declaradas do Cliente (<span th:text="${detail.totalClientMetricVersions()}">0</span> versões)</summary>
+            <p class="muted" th:if="${#lists.isEmpty(detail.clientMetricHistory())}">Nenhuma sobrescrita declarada para este cliente/cocho.</p>
+            <p class="muted"
+               th:if="${!detail.showingAllPeriods() and detail.totalClientMetricVersions() > #lists.size(detail.clientMetricHistory())}">
+                Exibindo as <span th:text="${#lists.size(detail.clientMetricHistory())}">0</span> versões mais recentes de
+                <span th:text="${detail.totalClientMetricVersions()}">0</span>.
+                <a th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}">Ver histórico completo</a>
+            </p>
+            <div class="table-scroll" th:if="${!#lists.isEmpty(detail.clientMetricHistory())}" style="margin-top:0.65rem;">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Vigência</th>
+                        <th>Origem / Versão</th>
+                        <th>Base</th>
+                        <th>Regra</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="item : ${detail.clientMetricHistory()}">
+                        <td>
+                            <span th:text="${item.effectiveDate()}">Data</span>
+                            <span class="badge badge-source" th:if="${item.futureScheduled()}">Futura</span>
+                        </td>
+                        <td th:text="${item.sourceLabelPtBr()} + ' (v' + ${item.version()} + ')'">Origem</td>
+                        <td th:text="${item.matterBasisLabelPtBr()} + (${item.adLibitum()} ? ' · ad libitum' : ' · controlado')">Base</td>
+                        <td th:text="${item.ruleDescription()}">Regra</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </section>
+</div>
+</body>
+</html>

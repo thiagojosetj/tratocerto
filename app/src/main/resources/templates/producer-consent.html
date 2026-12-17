@@ -4,28 +4,47 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TratoCerto — Consentimento LGPD</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
 </head>
 <body>
-<main>
-    <h1>Consentimento LGPD para Visibilidade do Vendedor</h1>
-    <p>
-        Estado atual:
-        <strong th:text="${granted} ? 'Consentimento concedido (GRANTED)' : 'Sem consentimento / revogado'">Estado</strong>
-    </p>
-    <form th:action="@{/produtor/consentimento}" method="post">
-        <label for="note">Observação opcional</label>
-        <input id="note" name="note" type="text" maxlength="240">
-        <button type="submit" name="status" value="GRANTED">Conceder visibilidade ao vendedor</button>
-        <button type="submit" name="status" value="REVOKED">Revogar visibilidade</button>
-    </form>
-    <h2>Histórico imutável</h2>
-    <ul>
-        <li th:each="entry : ${history}">
-            <strong th:text="${entry.status()}">STATUS</strong>
-            — <span th:text="${entry.formattedTimestamp()}">timestamp</span>
-            <span th:if="${entry.note() != null}" th:text="' (' + ${entry.note()} + ')'"></span>
-        </li>
-    </ul>
+<header th:replace="~{fragments/producer-layout :: header('consent')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/producer-layout :: flashes}"></div>
+
+    <section class="card">
+        <p><a class="back-link" th:href="@{/produtor/estoques}">← Voltar para Meus Estoques</a></p>
+        <h1>Consentimento LGPD para Visibilidade do Vendedor</h1>
+        <p class="muted">
+            Você controla se o vendedor da loja pode visualizar suas projeções de estoque e eventos para agilizar o aviso de reposição.
+            Sem consentimento ativo, toda consulta do vendedor retorna ocultamento total (HTTP 404).
+        </p>
+        <p>
+            Estado atual:
+            <span th:class="${granted} ? 'badge badge-OK' : 'badge badge-REORDER_NOW'"
+                  th:text="${granted} ? 'Consentimento concedido (GRANTED)' : 'Sem consentimento / revogado'">Estado</span>
+        </p>
+        <form th:action="@{/produtor/consentimento}" method="post">
+            <label for="note">Observação opcional</label>
+            <input id="note" name="note" type="text" maxlength="240" placeholder="Ex.: Autorizo acompanhamento de reposição">
+            <div class="action-row">
+                <button type="submit" name="status" value="GRANTED" class="btn-block">Conceder visibilidade ao vendedor</button>
+                <button type="submit" name="status" value="REVOKED" class="btn-secondary btn-block">Revogar visibilidade</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Histórico imutável</h2>
+        <p class="muted" th:if="${#lists.isEmpty(history)}">Nenhuma decisão registrada ainda (padrão fechado: sem consentimento).</p>
+        <ul style="padding-left:1.1rem;margin:0;" th:if="${!#lists.isEmpty(history)}">
+            <li style="margin-bottom:0.45rem;" th:each="entry : ${history}">
+                <strong th:text="${entry.status()}">STATUS</strong>
+                — <span th:text="${entry.formattedTimestamp()}">timestamp</span>
+                <span th:if="${entry.note() != null}" th:text="' (' + ${entry.note()} + ')'"></span>
+            </li>
+        </ul>
+    </section>
 </main>
 </body>
 </html>

@@ -4,19 +4,103 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TratoCerto — Fila de Reposição</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
 </head>
 <body>
-<main>
-    <h1>Fila de Reposição (Apenas Clientes com Consentimento LGPD)</h1>
-    <p th:if="${#lists.isEmpty(views)}">Nenhum estoque disponível com consentimento LGPD ativo.</p>
-    <ul>
-        <li th:each="view : ${views}">
-            <a th:href="@{/vendedor/estoques/{id}(id=${view.stockAccountId()})}"
-               th:text="${view.producerOperationalLabel()} + ' — ' + ${view.productName()} + ' (' + ${view.troughId()} + ')'">Estoque</a>:
-            <span th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</span>
-            — <strong th:text="${view.result().alertLevel().labelPtBr()}">Alerta</strong>
-        </li>
-    </ul>
+<header th:replace="~{fragments/seller-layout :: header('queue')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Fila de Reposição (Apenas Clientes com Consentimento LGPD)</h1>
+        <p class="muted">
+            Data de referência (<span th:text="${summary != null ? summary.today() : ''}"></span>, America/Sao_Paulo).
+            Todo prazo abaixo é uma <strong>projeção</strong> calculada dia a dia sobre o último dado físico/declarado e as métricas vigentes.
+        </p>
+    </section>
+
+    <section class="alert-banner" th:if="${summary != null and summary.pendingAlertCount() > 0}">
+        <div>
+            <strong>Avisos internos pendentes:</strong>
+            <span th:text="${summary.pendingAlertCount()} + (${summary.pendingAlertCount()} == 1 ? ' aviso ativo aguarda ciência.' : ' avisos ativos aguardam ciência.')">Avisos</span>
+        </div>
+        <a class="btn" th:href="@{/vendedor/avisos}">Abrir central de avisos</a>
+    </section>
+
+    <section class="grid-cards" th:if="${summary != null}">
+        <div class="stat-card">
+            <div class="muted">Zerado / insuficiente hoje</div>
+            <div class="stat-value" th:text="${summary.depletedCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Ponto de reposição atingido</div>
+            <div class="stat-value" th:text="${summary.reorderNowCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Atenção (pendência/inconsistência)</div>
+            <div class="stat-value" th:text="${summary.attentionCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Margem segura</div>
+            <div class="stat-value" th:text="${summary.okCount()}">0</div>
+        </div>
+    </section>
+
+    <section class="card">
+        <p th:if="${#lists.isEmpty(views)}">Nenhum estoque disponível com consentimento LGPD ativo.</p>
+        <div class="table-scroll" th:if="${!#lists.isEmpty(views)}">
+            <table>
+                <thead>
+                <tr>
+                    <th>Cliente / Produto (Cocho)</th>
+                    <th>Situação</th>
+                    <th>Projeção de Duração</th>
+                    <th>Data de Reposição</th>
+                    <th>Saldo Base</th>
+                    <th>Rebanho / Métrica Aplicada</th>
+                    <th>Última Conferência</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="view : ${views}">
+                    <td>
+                        <a th:href="@{/vendedor/estoques/{id}(id=${view.stockAccountId()})}"
+                           th:text="${view.producerOperationalLabel()} + ' — ' + ${view.productName()} + ' (' + ${view.troughId()} + ')'">Estoque</a>
+                    </td>
+                    <td>
+                        <span th:class="'badge badge-' + ${view.result().alertLevel().name()}"
+                              th:text="${view.result().alertLevel().labelPtBr()}">Alerta</span>
+                    </td>
+                    <td>
+                        <strong th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
+                        <div class="muted" th:if="${view.result().earliestDepletionDate().isPresent()}">
+                            <span th:text="${view.result().adLibitum() and view.result().latestDepletionDate().isEmpty() ? 'Esgotamento previsto a partir de: ' : 'Esgotamento previsto: '}">Esgotamento previsto: </span>
+                            <span th:text="${view.result().earliestDepletionDate().get()}"></span>
+                            <span th:if="${view.result().adLibitum() and view.result().latestDepletionDate().isPresent() and !view.result().latestDepletionDate().get().equals(view.result().earliestDepletionDate().get())}"
+                                  th:text="' a ' + ${view.result().latestDepletionDate().get()}"></span>
+                        </div>
+                    </td>
+                    <td th:text="${view.result().reorderDate().isPresent() ? view.result().reorderDate().get() : '—'}">—</td>
+                    <td>
+                        <span th:text="${view.result().basis().formattedMinStock().formatPtBr()}">0</span>
+                        <span th:if="${view.result().adLibitum() and !view.result().basis().formattedMinStock().equals(view.result().basis().formattedMaxStock())}"
+                              th:text="' a ' + ${view.result().basis().formattedMaxStock().formatPtBr()}"></span>
+                    </td>
+                    <td>
+                        <div th:text="${view.result().basis().totalHeadCount()} + (${view.result().basis().totalHeadCount()} == 1 ? ' cabeça' : ' cabeças')">0 cabeças</div>
+                        <div class="muted" th:if="${view.result().basis().metricSource().isPresent()}">
+                            <span class="badge badge-source" th:text="${view.result().basis().metricSource().get().labelPtBr()}">Origem</span>
+                            <span th:text="'v' + ${view.result().basis().metricVersion().orElse(0)}">v1</span>
+                        </div>
+                        <div class="muted" th:if="${view.result().basis().metricSource().isEmpty()}">Sem métrica configurada</div>
+                    </td>
+                    <td th:text="${view.result().basis().lastPhysicalCheckDate().isPresent() ? view.result().basis().lastPhysicalCheckDate().get() : 'Não conferido'}">Não conferido</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </main>
 </body>
 </html>

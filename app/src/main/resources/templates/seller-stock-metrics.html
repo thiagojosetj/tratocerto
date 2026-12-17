@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Métrica do Cliente</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/seller-layout :: header('stock')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <p><a th:href="@{/vendedor/estoques/{id}(id=${metricsView.projectionView().stockAccountId()})}">← Voltar para o estoque do cliente</a></p>
+        <h1>Métricas e Sobrescrita do Cliente</h1>
+        <p>
+            Cliente: <strong th:text="${metricsView.projectionView().producerOperationalLabel()}">Cliente</strong>
+            | Produto: <strong th:text="${metricsView.productName()}">Produto</strong>
+            (<span th:text="${metricsView.projectionView().troughId()}">cocho</span>)
+        </p>
+        <p class="muted">
+            Hierarquia de honestidade (ADR-006): <strong>Medido (conferência física) &gt; Sobrescrito no cliente &gt; Métrica da loja &gt; Padrão de referência (aceito)</strong>.
+            Sobrescritas no cliente entram em vigor a partir da sua data de vigência sem apagar o histórico da loja nem recalcular retroativamente conferências antigas.
+        </p>
+
+        <div class="grid-2">
+            <div class="stat-card">
+                <div class="muted">Métrica vigente na projeção atual</div>
+                <p th:if="${metricsView.projectionView().result().basis().metricSource().isPresent()}">
+                    <span class="badge badge-source"
+                          th:text="${metricsView.projectionView().result().basis().metricSource().get().labelPtBr()}">Origem</span>
+                    <strong th:text="' v' + ${metricsView.projectionView().result().basis().metricVersion().orElse(0)}">v1</strong>
+                    <br>
+                    <span th:text="${metricsView.projectionView().result().basis().metricDescription().orElse('')}"></span>
+                </p>
+                <p th:if="${metricsView.projectionView().result().basis().metricSource().isEmpty()}">
+                    Nenhuma métrica aplicada no momento.
+                </p>
+            </div>
+            <div class="stat-card">
+                <div class="muted">Regra padrão da loja para este produto</div>
+                <p th:if="${metricsView.activeStoreProfile() != null}">
+                    <span class="badge badge-source" th:text="${metricsView.activeStoreProfile().source().labelPtBr()}">Origem</span>
+                    <strong th:text="' v' + ${metricsView.activeStoreProfile().version()}">v1</strong>
+                    — vigência <span th:text="${metricsView.activeStoreProfile().effectiveDate()}"></span>
+                    <br>
+                    <span th:text="${metricsView.activeStoreProfile().ruleDescription()}"></span>
+                </p>
+                <p th:if="${metricsView.activeStoreProfile() == null}">
+                    Loja sem métrica configurada para este produto.
+                    <a th:href="@{/vendedor/metricas/produtos/{pid}(pid=${metricsView.productId()})}">Configurar produto na loja</a>
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Sobrescrever Métrica para Este Cliente / Cocho (Nova Versão)</h2>
+        <div th:replace="~{fragments/metric-form :: metricEditor(@{/vendedor/estoques/{id}/metricas/sobrescrever(id=${metricsView.projectionView().stockAccountId()})}, 'Salvar sobrescrita do cliente', ${metricForm}, ${matterBases}, ${formulaTypes})}"></div>
+    </section>
+
+    <section class="card">
+        <h2>Histórico do Cliente (Sobrescritas e Medições por Conferência)</h2>
+        <div th:replace="~{fragments/metric-history :: historyTable(${metricsView.clientHistory()}, 'Nenhuma sobrescrita ou medição registrada especificamente para este cocho.')}"></div>
+    </section>
+</main>
+</body>
+</html>

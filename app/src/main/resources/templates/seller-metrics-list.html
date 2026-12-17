@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Métricas da Loja</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/seller-layout :: header('metrics')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Métricas de Consumo por Peso (Produtos da Loja)</h1>
+        <p class="muted">
+            O cálculo de projeção nunca inventa taxa de consumo. Aceite explicitamente um padrão de referência editável ou configure a curva da loja por faixa de peso (versionamento append-only).
+        </p>
+
+        <p th:if="${#lists.isEmpty(products)}">Nenhum produto cadastrado na loja.</p>
+        <div class="table-scroll" th:if="${!#lists.isEmpty(products)}">
+            <table>
+                <thead>
+                <tr>
+                    <th>Produto</th>
+                    <th>Embalagem</th>
+                    <th>Proveniência e Versão</th>
+                    <th>Base / Regime</th>
+                    <th>Vigência</th>
+                    <th>Regra Aplicada</th>
+                    <th>Ação</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="prod : ${products}">
+                    <td th:text="${prod.productName()}">Produto</td>
+                    <td th:text="${prod.packagingLabel()}">Embalagem</td>
+                    <td>
+                        <span th:if="${prod.configured()}" class="badge badge-source" th:text="${prod.sourceLabelPtBr()}">Origem</span>
+                        <span th:if="${prod.configured()}" class="muted" th:text="' v' + ${prod.version()}">v1</span>
+                        <span th:if="${!prod.configured() and prod.futureScheduled()}" class="badge badge-ATTENTION_REQUIRED" th:text="${prod.sourceLabelPtBr()}">Vigência futura</span>
+                        <span th:if="${!prod.configured() and prod.futureScheduled()}" class="muted" th:text="' v' + ${prod.version()}">v1</span>
+                        <span th:if="${!prod.configured() and !prod.futureScheduled()}" class="badge badge-ATTENTION_REQUIRED" th:text="${prod.sourceLabelPtBr()}">Não configurada</span>
+                    </td>
+                    <td>
+                        <span th:text="${prod.matterBasisLabelPtBr()}">Matéria</span>
+                        <span th:if="${prod.adLibitum()}" class="badge badge-source">Ad libitum (faixa)</span>
+                    </td>
+                    <td th:text="${prod.effectiveDate() != null ? prod.effectiveDate() : '—'}">—</td>
+                    <td th:text="${prod.ruleDescription()}">Descrição</td>
+                    <td>
+                        <a class="btn btn-secondary" style="margin-top:0;"
+                           th:href="@{/vendedor/metricas/produtos/{id}(id=${prod.productId()})}">Configurar / Editar</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+</body>
+</html>

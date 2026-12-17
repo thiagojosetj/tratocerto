@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tratocerto.app.persistence.AlertAcknowledgementEntity;
+import com.tratocerto.app.persistence.AlertAcknowledgementRepository;
+import com.tratocerto.app.persistence.AppUserEntity;
+import com.tratocerto.app.persistence.AppUserRepository;
 import com.tratocerto.app.persistence.ConsumptionMetricBracketEntity;
 import com.tratocerto.app.persistence.ConsumptionMetricBracketRepository;
 import com.tratocerto.app.persistence.ConsumptionMetricProfileEntity;
@@ -28,8 +32,10 @@ import com.tratocerto.app.persistence.StockAccountRepository;
 import com.tratocerto.app.persistence.StockEventEntity;
 import com.tratocerto.app.persistence.StockEventRepository;
 import com.tratocerto.app.persistence.StockEventType;
+import com.tratocerto.app.persistence.UserRole;
 import com.tratocerto.domain.BusinessTime;
 import com.tratocerto.domain.EventAuthor;
+import com.tratocerto.domain.InAppAlertCategory;
 import com.tratocerto.domain.MatterBasis;
 import com.tratocerto.domain.MetricSource;
 import com.tratocerto.domain.PackagingType;
@@ -83,19 +89,28 @@ class PostgresMigrationIntegrationTest extends AbstractPostgresIntegrationTest {
     @Autowired
     private LgpdConsentEventRepository lgpdConsentEventRepository;
 
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    @Autowired
+    private AlertAcknowledgementRepository alertAcknowledgementRepository;
+
     @Test
     void usesBusinessZoneInSpringClockBean() {
         assertEquals(BusinessTime.ZONE_ID, businessClock.getZone());
     }
 
     @Test
-    void appliesFlywayV1AndV2MigrationsOnRealPostgres() {
+    void appliesFlywayV1V2AndV3MigrationsOnRealPostgres() {
         Boolean v1Success = jdbcTemplate.queryForObject(
                 "SELECT success FROM flyway_schema_history WHERE version = '1'", Boolean.class);
         Boolean v2Success = jdbcTemplate.queryForObject(
                 "SELECT success FROM flyway_schema_history WHERE version = '2'", Boolean.class);
+        Boolean v3Success = jdbcTemplate.queryForObject(
+                "SELECT success FROM flyway_schema_history WHERE version = '3'", Boolean.class);
         assertEquals(Boolean.TRUE, v1Success);
         assertEquals(Boolean.TRUE, v2Success);
+        assertEquals(Boolean.TRUE, v3Success);
 
         Integer heartbeatCount =
                 jdbcTemplate.queryForObject("SELECT COUNT(*) FROM foundation_heartbeat WHERE id = 1", Integer.class);
@@ -171,6 +186,17 @@ class PostgresMigrationIntegrationTest extends AbstractPostgresIntegrationTest {
                         1_000L));
         LgpdConsentEventEntity consent = lgpdConsentEventRepository.saveAndFlush(
                 new LgpdConsentEventEntity("mig-p1", LgpdConsentStatus.GRANTED, EventAuthor.PRODUCER, null, now));
+        appUserRepository.saveAndFlush(
+                new AppUserEntity("mig-u-seller", "mig-seller", "$2a$10$hash", UserRole.SELLER, null, true, now));
+        AlertAcknowledgementEntity ack = alertAcknowledgementRepository.saveAndFlush(new AlertAcknowledgementEntity(
+                "mig-sa1",
+                UserRole.SELLER,
+                "mig-u-seller",
+                InAppAlertCategory.REORDER_POINT_REACHED,
+                "REORDER_POINT_REACHED|CTRL|2026-11-15|2026-11-15|2026-11-08|5+2",
+                date,
+                "Ciente de migracao",
+                now));
 
         assertThrows(
                 DataAccessException.class,
@@ -217,6 +243,27 @@ class PostgresMigrationIntegrationTest extends AbstractPostgresIntegrationTest {
                 DataAccessException.class,
                 () -> jdbcTemplate.update("DELETE FROM lgpd_consent_events WHERE id = ?", consent.getId()));
         assertThrows(DataAccessException.class, () -> jdbcTemplate.execute("TRUNCATE TABLE lgpd_consent_events"));
+
+        assertThrows(
+                DataAccessException.class,
+                () -> jdbcTemplate.update("UPDATE alert_acknowledgements SET note = 'x' WHERE id = ?", ack.getId()));
+        assertThrows(
+                DataAccessException.class,
+                () -> jdbcTemplate.update("DELETE FROM alert_acknowledgements WHERE id = ?", ack.getId()));
+        assertThrows(DataAccessException.class, () -> jdbcTemplate.execute("TRUNCATE TABLE alert_acknowledgements"));
+
+        // Chave estrangeira composta impede ciência gravada como PRODUCER usando usuário SELLER
+        assertThrows(
+                DataAccessException.class,
+                () -> alertAcknowledgementRepository.saveAndFlush(new AlertAcknowledgementEntity(
+                        "mig-sa1",
+                        UserRole.PRODUCER,
+                        "mig-u-seller",
+                        InAppAlertCategory.REORDER_POINT_REACHED,
+                        "fp-invalid-role",
+                        date,
+                        null,
+                        now)));
 
         // Chave estrangeira composta impede herd_event de produtor P1 referenciar conta de estoque de P2
         assertThrows(

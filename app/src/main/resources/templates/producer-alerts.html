@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Meus Avisos</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/producer-layout :: header('alerts')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/producer-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Meus Avisos Internos</h1>
+        <p class="muted">
+            <strong th:text="${center.producerOperationalLabel()}">Produtor</strong>
+            | Referência: <span th:text="${center.today()}"></span> (America/Sao_Paulo).
+        </p>
+        <p class="muted">
+            Alertas no aplicativo disparam quando a <strong>projeção</strong> entra na janela
+            <code>dias_restantes &lt;= entrega + folga</code> ou quando há inconsistência física / dado pendente.
+        </p>
+        <div class="filter-bar" role="navigation" aria-label="Filtrar meus avisos">
+            <a th:href="@{/produtor/avisos(filtro='TODOS')}"
+               th:class="${activeFilter == 'TODOS'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Todos</a>
+            <a th:href="@{/produtor/avisos(filtro='REPOSICAO')}"
+               th:class="${activeFilter == 'REPOSICAO'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Reposição / Zerado</a>
+            <a th:href="@{/produtor/avisos(filtro='INCONSISTENCIA')}"
+               th:class="${activeFilter == 'INCONSISTENCIA'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Inconsistências</a>
+            <a th:href="@{/produtor/avisos(filtro='PENDENCIAS')}"
+               th:class="${activeFilter == 'PENDENCIAS'} ? 'filter-pill filter-pill-active' : 'filter-pill'">Dados Pendentes</a>
+        </div>
+    </section>
+
+    <section th:class="${center.sellerVisibilityGranted()} ? 'consent-banner consent-granted' : 'consent-banner consent-revoked'">
+        <div>
+            <strong>Visibilidade do vendedor (LGPD):</strong>
+            <span th:if="${center.sellerVisibilityGranted()}">Ativa — o vendedor também acompanha avisos de reposição.</span>
+            <span th:if="${!center.sellerVisibilityGranted()}">Desativada — apenas você visualiza estes avisos.</span>
+        </div>
+        <a class="btn btn-secondary" th:href="@{/produtor/consentimento}">Gerenciar LGPD</a>
+    </section>
+
+    <section class="grid-cards">
+        <div class="stat-card">
+            <div class="muted">Pendentes de ciência</div>
+            <div class="stat-value" th:text="${center.pendingCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Zerado / insuficiente hoje</div>
+            <div class="stat-value" th:text="${center.depletedCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Hora de repor</div>
+            <div class="stat-value" th:text="${center.reorderNowCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Inconsistência física</div>
+            <div class="stat-value" th:text="${center.inconsistencyCount()}">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted">Dados pendentes</div>
+            <div class="stat-value" th:text="${center.dataPendingCount()}">0</div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Pendentes de Ciência</h2>
+        <p class="muted" th:if="${#lists.isEmpty(pendingAlerts)}">Nenhum aviso pendente de ciência nesta seleção.</p>
+        <th:block th:each="item : ${pendingAlerts}">
+            <article th:replace="~{fragments/alert-card :: card(${item}, false, true)}"></article>
+        </th:block>
+    </section>
+
+    <section class="card">
+        <h2>Avisos Ativos com Ciência Registrada</h2>
+        <p class="muted">
+            Os avisos continuam visíveis com toda a base enquanto a condição permanecer ativa; se ela mudar ou agravar, um novo aviso pendente aparece.
+        </p>
+        <p class="muted" th:if="${#lists.isEmpty(acknowledgedAlerts)}">Nenhum aviso ativo já marcado como ciente nesta seleção.</p>
+        <th:block th:each="item : ${acknowledgedAlerts}">
+            <article th:replace="~{fragments/alert-card :: card(${item}, false, false)}"></article>
+        </th:block>
+    </section>
+
+    <section class="card">
+        <details>
+            <summary>Histórico das minhas ciências (<span th:text="${#lists.size(center.recentAcknowledgements())}">0</span>)</summary>
+            <p class="muted" th:if="${#lists.isEmpty(center.recentAcknowledgements())}">Nenhuma ciência registrada até o momento.</p>
+            <div class="table-scroll" th:if="${!#lists.isEmpty(center.recentAcknowledgements())}" style="margin-top:0.65rem;">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Registrado em</th>
+                        <th>Produto / Cocho</th>
+                        <th>Categoria</th>
+                        <th>Referência</th>
+                        <th>Observação</th>
+                        <th>Estado atual</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="ack : ${center.recentAcknowledgements()}">
+                        <td th:text="${ack.formattedTimestampPtBr()}">Data</td>
+                        <td th:text="${ack.productName()} + ' (' + ${ack.troughId()} + ')'">Estoque</td>
+                        <td th:text="${ack.alertCategory().labelPtBr()}">Categoria</td>
+                        <td th:text="${ack.asOfDate()}">Data ref</td>
+                        <td th:text="${ack.note() != null ? ack.note() : '—'}">—</td>
+                        <td th:text="${ack.matchesCurrentCondition() ? 'Condição vigente' : 'Condição superada'}">Estado</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </section>
+</main>
+</body>
+</html>

@@ -4,9 +4,11 @@
 
 ## 1. Branch e Git
 
-- **Branch atual:** `fase-2/persistencia` (ramificada de `fase-1/dominio-matematico` `1f43fe7`).
-- **Estado do repositório:** Entrega completa da Fase 2 (migração Flyway `V2`, entidades JPA `Persistable`, repositórios parametrizados, camada Spring Security + ADR-011, consentimento LGPD append-only e revogável, isolamento HTTP 404 em acesso cruzado, revisão adversarial em `docs/revisoes/fase-2.md` e correções) versionada nesta branch após execução final do portão canônico.
-- **Remoto / Push / PR:** Nenhum remoto configurado; nada enviado para `main` nem PR aberto.
+- **Branch atual:** `fase-6/historico-relatorio` (ramificada de `fase-5/avisos-internos` `ae7e2aa` enquanto os PRs #1, #2 e #3 para `main` permaneciam abertos).
+- **Remoto GitHub (`origin`):** `git@github.com:thiagojosetj/tratocerto.git` (`https://github.com/thiagojosetj/tratocerto`, repositório público).
+- **Fluxo Git autorizado pelo usuário em 2026-12-04:** Commits e push contínuo em branches de fase/feature com abertura de PR para `main` a cada entrega (sem push direto em `main` e sem merge automático sem autorização explícita).
+- **Alterações locais pré-existentes preservadas no working tree:** `AGENTS.md`, `COORDENACAO.md`, `docs/PROMPT_COORDENADOR.md` e `CLAUDE.md` (não incluídas nos commits da Fase 6).
+- **Estado do repositório:** Entrega da Fase 6 (motor puro comparativo no `domain`, serviços em lote e telas SSR Thymeleaf leves para vendedor e produtor, testes de integração PostgreSQL real via Testcontainers, correções da revisão adversarial em `docs/revisoes/fase-6.md` e documentação em `docs/ROADMAP.md` e `docs/ESTADO.md`) validada pelo portão verde completo, pronta para commit final, push em `origin/fase-6/historico-relatorio` e abertura do PR #4 para `main`.
 
 ## 2. Último Portão Verde Executado
 
@@ -14,47 +16,48 @@ Comando executado: `.\gradlew.bat clean check pitest bootJar` — **código de s
 
 | Verificação | Resultado Verificado |
 |---|---|
-| `domain` — Testes unitários (`BusinessTimeTest`, `ConsumptionMetricProfileTest`, `HerdTimelineTest`, `MassAndPackagingTest`, `PhysicalCheckReconcilerTest`, `PreconditionsTest`, `SeasonCalendarTest`, `StockProjectionEngineTest`) | **37 testes**, 0 falhas, 0 erros, 0 ignorados |
+| `domain` — Testes unitários (`BusinessTimeTest` [3], `ConsumptionHistoryReportEngineTest` [9], `ConsumptionMetricProfileTest` [4], `HerdTimelineTest` [5], `InAppAlertEvaluatorTest` [5], `MassAndPackagingTest` [4], `PhysicalCheckReconcilerTest` [6], `PreconditionsTest` [4], `SeasonCalendarTest` [3], `StockProjectionEngineTest` [8]) | **51 testes**, 0 falhas, 0 erros, 0 ignorados |
 | `domain` — Pureza (`checkDomainPurity`) | **Passou** (0 dependências externas em `compileClasspath`, `runtimeClasspath`, `annotationProcessor` e `testAnnotationProcessor`; apenas JUnit 5/opentest4j/apiguardian em teste) |
-| `app` — Integração PostgreSQL real via Testcontainers (`PostgresMigrationIntegrationTest` [4], `PersistenceRoundTripIntegrationTest` [1], `SecurityIsolationAndLgpdIntegrationTest` [2]; `postgres:17-alpine`) | **7 testes**, 0 falhas, 0 erros, 0 ignorados |
+| `app` — Unitário (`DecimalInputParserTest` [4]) + Integração PostgreSQL real via Testcontainers (`ConsumptionHistoryReportIntegrationTest` [3], `InAppAlertsIntegrationTest` [3], `PersistenceRoundTripIntegrationTest` [1], `PostgresMigrationIntegrationTest` [4], `ProducerPortalIntegrationTest` [2], `SecurityIsolationAndLgpdIntegrationTest` [2], `SellerPortalIntegrationTest` [2]; `postgres:17-alpine`) | **21 testes**, 0 falhas, 0 erros, 0 ignorados |
 | Spotless + Checkstyle (`main` e `test` em `:domain` e `:app`) | **0 erros e 0 avisos** |
-| PITest (`:domain:pitest`, mutadores `STRONGER`) | **497 mutações geradas, 474 mortas (95%)**, 23 sobreviventes, **0 sem cobertura**, *test strength* **95%**, cobertura de linha **99%** (990/1005), piso mínimo configurado (`mutationThreshold`) mantido em **95%** |
-| Empacotamento (`:app:bootJar`) | **Gerado** (`app/build/libs/app-0.1.0-SNAPSHOT.jar`, 63.743.307 bytes) |
+| PITest (`:domain:pitest`, mutadores `STRONGER`) | **951 mutações geradas, 902 mortas (95%)**, **0 sem cobertura**, *test strength* **95%**, cobertura de linha **99%** (1957/1976), piso mínimo (`mutationThreshold`) mantido em **95%** |
+| Empacotamento (`:app:bootJar`) | **Gerado** (`app/build/libs/app-0.1.0-SNAPSHOT.jar`, 63.982.443 bytes) |
 
 ## 3. O que Está Pronto e Provado
 
 - **Fase 0** concluída em `fase-0/fundacao` (`369ce77`, `docs/revisoes/fase-0.md`).
-- **Fase 1 (Domínio Matemático Puro)** concluída em `fase-1/dominio-matematico` (`1f43fe7`, `docs/revisoes/fase-1.md`), com refinamento na Fase 2 em `StockProjectionEngine` garantindo precedência `effectiveDate -> MetricSource.precedence() -> version -> profileId` na mesma data de vigência e base completa também em `EXCEEDS_HORIZON`.
-- **Fase 2 (Persistência, Segurança e LGPD)** concluída em `com.tratocerto.app` (`docs/ROADMAP.md`, `docs/DECISIONS.md` ADR-011):
-  - **Flyway `V2__core_persistence_schema.sql`** validado contra `postgres:17-alpine` com `spring.jpa.hibernate.ddl-auto=validate` e `spring.jpa.open-in-view=false`: `producers`, `app_users`, `products`, `stock_accounts` (com validação de datas sazonais válidas), `stock_events`, `herd_events` (com FK composta impedindo referência cruzada entre produtores), `consumption_metric_profiles` (com binding estrito entre `scope_type`, `author` e `metric_source`), `consumption_metric_brackets` e `lgpd_consent_events`.
-  - **Imutabilidade append-only garantida em banco e JPA:** triggers `BEFORE UPDATE OR DELETE` (`FOR EACH ROW`) e `BEFORE TRUNCATE` (`FOR EACH STATEMENT`) nas 5 tabelas append-only + `Persistable<String>` nas entidades com `@Id` atribuído rejeitando qualquer duplicata silenciosa.
-  - **Orquestração e escrita segura (`com.tratocerto.app.service`):** `StockProjectionApplicationService` delega 100% do cálculo ao `domain` (incluindo pré-carregamento em lote na fila do vendedor e consulta única `findConsentedById`); `StockWriteService` separa fluxos de vendedor e produtor, serializa alterações concorrentes via locks pessimistas e valida `HerdTimeline.stateOn(...)` antes de gravar eventos de rebanho; `LgpdConsentService` registra concessões/revogações append-only sob lock do produtor com formatação em `America/Sao_Paulo`.
-  - **Segurança Spring Security e Isolamento HTTP 404 (`com.tratocerto.app.security`, `com.tratocerto.app.web`):** sessões *stateful* com `BCryptPasswordEncoder`, CSRF ativo, separação entre `ROLE_SELLER` (`/vendedor/**`) e `ROLE_PRODUCER` (`/produtor/**`), `GlobalExceptionHandler` + `error-404.html` / `error.html` sem Whitelabel nem PII, e zero segredos versionados.
-  - **Provas de integração em PostgreSQL real:** migrações `V1`/`V2`, rejeição de `UPDATE`/`DELETE`/`TRUNCATE` nas 5 tabelas append-only, round-trip exato com `domain` (`CLIENT_OVERRIDE`, `MEASURED_CHECK`, `adLibitum`, transferência entre lotes sem dupla contagem, inconsistência visível), rejeição de `eventId` duplicado e `HerdTimeline` inválida, login/logout/`enabled=false`, CSRF, escape XSS e **HTTP 404** tanto em acesso cruzado entre produtores quanto na ausência/revogação de consentimento LGPD.
-- Revisão adversarial da Fase 2 (3 lentes + cético: 25 itens avaliados, todos os Crítico/Alto/Médio sobreviventes corrigidos) registrada em `docs/revisoes/fase-2.md`.
+- **Fase 1 (Domínio Matemático Puro)** concluída em `fase-1/dominio-matematico` (`1f43fe7`, `docs/revisoes/fase-1.md`).
+- **Fase 2 (Persistência, Segurança e LGPD)** concluída em `fase-2/persistencia` (`f7df8bc` / `4770767`, `docs/revisoes/fase-2.md`).
+- **Fase 3 (A Tela do Vendedor)** concluída em `fase-3/tela-vendedor` (`7674885`, PR #1 aberto, `docs/revisoes/fase-3.md`).
+- **Fase 4 (A Visão do Produtor)** concluída em `fase-4/visao-produtor` (`2055b61`, PR #2 aberto, `docs/revisoes/fase-4.md`).
+- **Fase 5 (Avisos Internos no Aplicativo)** concluída em `fase-5/avisos-internos` (`ae7e2aa`, PR #3 aberto, `docs/revisoes/fase-5.md`).
+- **Fase 6 (Histórico e Relatório Comparativo)** concluída em `com.tratocerto.domain` + `com.tratocerto.app` (`docs/ROADMAP.md`, `docs/revisoes/fase-6.md`):
+  - **Motor puro comparativo no `domain` (`ConsumptionHistoryReportEngine`, `ConsumptionHistoryReport`, `ConsumptionComparisonPeriod`, `PillarAggregateComparison`, `MetricPillarConsumption`, `MeasuredConsumption`, `ConsumptionVariance`, `ConsumptionReportStatus`, `ComparisonPeriodStatus`, `PillarAvailability`, `ConsumptionVarianceStatus`):**
+    - Compara dia a dia (com GMD e transição sazonal águas × seca) os três pilares por cliente e produto: **projetado pela loja/padrão** (`REFERENCE_DEFAULT_ACCEPTED` / `SELLER_METRIC`), **declarado no cliente** (`CLIENT_OVERRIDE`) e **real medido** por conferência física, mantendo massa em `long` (gramas), embalagens exatas (`FormattedStock`, ADR-008) e ignorando `PurchaseOrdered` na formação de saldo.
+    - Preserva honestidade dos números: projeções rotuladas como `Projeção`, origens/versões/bases explícitas, `ad libitum` sempre avaliado e exibido em faixa (`mín–máx`), cobertura parcial (`PARTIAL_COVERAGE`) sem fabricar desvios, proteção contra mistura de bases incompatíveis (`MIXED_MATTER_BASIS`: `AS_FED` × `DRY_MATTER`), suspensão após inconsistência física não resolvida (`SUSPENDED_BY_PRIOR_INCONSISTENCY` / `UNRESOLVED_INCONSISTENCY` excluída de totais medidos) e restrição estrita de agregados aos mesmos períodos comparáveis (`comparableMeasuredMass`).
+  - **Orquestração sem N+1 e portais SSR leves (`BatchStockTimelineLoader`, `ConsumptionHistoryApplicationService`, `MetricHistorySupport`, `SellerReportController`, `ProducerReportController`):**
+    - Central comparativa consolidada por cliente e produto em `/vendedor/relatorios` e detalhe por período em `/vendedor/relatorios/{id}` (com filtros SSR seguros por allow-list e sem oráculo de produtores/produtos não consentidos).
+    - Central mobile leve do produtor em `/produtor/relatorios` e detalhe em `/produtor/relatorios/{id}` (zero JS, zero novas dependências, limite padrão de 10 períodos/versões recentes com `?completo=true`, mantendo payload mobile `< 32 KB` mesmo com 13+ conferências e totais consolidados sobre 100% do histórico).
+    - Navegação e links diretos adicionados nos cabeçalhos (`seller-layout.html`, `producer-layout.html`) e nas telas operacionais (`seller-stock-detail.html`, `producer-stock-detail.html`).
+  - **Revisão adversarial e testes:**
+    - Revisão adversarial (3 lentes + cético: 16 achados avaliados; 2 Altos, 4 Médios e 4 Baixos/cobertura corrigidos; 6 refutados/documentados) registrada em `docs/revisoes/fase-6.md`.
+    - `ConsumptionHistoryReportIntegrationTest` independente de ordem (`p6c-*`, `p6s-*`, `p6p-*`) provando comparação das 3 fontes, `ad libitum`, dados incompletos (`INSUFFICIENT_DATA`, `NOT_CONFIGURED`, `NOT_DECLARED`, `AWAITING_PHYSICAL_CHECK`), `UNRESOLVED_INCONSISTENCY`, transparência de comparabilidade parcial, paginação `< 32 KB`, transferência entre lotes, isolamento **HTTP 404**, revogação LGPD imediata, separação de papéis (`403`) e redirecionamento anônimo (`302 -> /login`).
 
-## 4. Em Andamento Agora
+## 4. Acompanhamento no Jira (`TRATO` / `TRATO-1`)
 
-- Nenhum trabalho de código em andamento; Fase 2 concluída.
+- **`TRATO-2`** (`Testes`, High): acompanha a revisão e decisão de integração dos PRs cumulativos #1–#3 (e agora PR #4 da Fase 6; merge aguarda autorização explícita do usuário).
+- **`TRATO-4`** (Fase 6 — `Comparar consumo projetado, declarado e medido por cliente e produto`): movida para `Em andamento` durante a execução e preparada para registro final de evidências + transição para `Testes` após abertura do PR #4.
+- **`TRATO-3`** (`A fazer`, Low): **Fase 7 — Endurecimento** (ensaio de restauração de backup, revisão completa de LGPD e acessibilidade).
 
 ## 5. Próximos Passos e Pontos em Aberto
 
-- **Próximo passo autorizado pelo Roadmap:** **Fase 3 — A tela do vendedor** (`docs/ROADMAP.md`):
-  - Evoluir `ROLE_SELLER` em Thymeleaf SSR leve (`SellerStockController` e formulários SSR com CSRF) consumindo os serviços da Fase 2:
-    - Fila operacional de reposição ordenada por urgência e data (`sellerReorderQueue`).
-    - Telas/formulários de lançamento de compra vs entrega (`recordSellerStockEvent`), declaração/eventos de rebanho pelo vendedor (`recordHerdEvent`), conferência física e configuração/edição de métricas de consumo por peso (`saveSellerMetricProfileVersion`: aceitar padrões de referência, customizar por faixa na loja e sobrescrever por cliente/lote com proveniência visível).
-    - Fluxo explícito de resolução para `UNRESOLVED_INCONSISTENCY`.
-- **Calibrações futuras não bloqueantes (`docs/PRODUCT_SPEC.md` §7):** valores numéricos típicos de prazo de entrega da loja e folga de segurança (a alinhar com o parceiro do usuário) e catálogo inicial de produtos na Fase 3.
+- **Próximo passo autorizado pelo Roadmap:** **Fase 7 — Endurecimento** (`docs/ROADMAP.md` / `TRATO-3`):
+  - Backup e restauração **testados na prática**, revisão completa de LGPD (incluindo `F2-18`: invalidação ativa de sessões HTTP quando `app_users.enabled` mudar para `false`) e revisão de acessibilidade.
+- **Decisão pendente com o usuário:** revisão/aprovação de merge dos PRs abertos (#1, #2, #3 e #4) para `main`.
+- **Calibrações futuras fora do escopo automático (`docs/PRODUCT_SPEC.md` §7):** catálogo específico inicial de produtos, valores numéricos típicos de prazo de entrega da loja e folga de segurança (a alinhar com o usuário/parceiro antes de eventual seed sem segredos).
 - **Pendência fora do escopo inicial:** canais externos de aviso (WhatsApp/SMS/e-mail) exigem ADR aprovado pelo usuário antes de implementação.
-- **Melhorias de endurecimento planejadas para Fases posteriores (`docs/revisoes/fase-2.md`):** invalidação ativa de sessões quando `app_users.enabled` mudar para `false` (`F2-18`, Fase 7) e evolução de versão única por perfil na UI do vendedor (`F2-19`, Fase 3).
 
 ## 6. Decisões da Conversa Incorporadas
 
 - Nome definitivo **`TratoCerto`** (ADR-007), *single-store* com isolamento HTTP 404, entrada dupla vendedor/produtor com papéis e consentimento LGPD revogável (ADR-009 e ADR-011), exibição exata de embalagens (ADR-008), VPS Linux Docker alvo (ADR-010), adendos datados em ADR-004 (piso PITest em **95%**) e ADR-006 (sobrescrita no cliente e precedência temporal).
-- **Preferência explícita de continuidade:** quando o usuário pedir ao Codex um chat para o TratoCerto, crie-o dentro do projeto correspondente à pasta deste checkout e confirme o vínculo conforme [AGENTS.md](../AGENTS.md). Ao sugerir a troca, ofereça a opção clicável quando disponível e mantenha o prompt pronto para copiar.
-
-## 7. Validação da continuidade no Codex em 2026-12-04
-
-A regra de encaminhamento foi revisada nos quatro Markdown de continuidade. `git diff --check` e a checagem dos links locais passaram. A consulta ao Codex retornou a pasta agregadora, mas não o cadastro individual da pasta `Cocho`. Até haver um cadastro inequívoco, ofereça o prompt para abertura dentro do projeto correto.
-
-O coordenador executou `.\gradlew.bat clean check pitest bootJar` com código 0 e 44 testes (37 de domínio e 7 do app, sem falhas, erros ou casos ignorados). PITest gerou 497 mutações, com 472 eliminadas, 2 com timeout, 23 sobreviventes e nenhuma sem cobertura. O resumo de 474/497 inclui os timeouts. A alteração foi documental.
+- Repositório público `thiagojosetj/tratocerto` no GitHub com push contínuo em branches de fase e abertura de PRs para `main`.

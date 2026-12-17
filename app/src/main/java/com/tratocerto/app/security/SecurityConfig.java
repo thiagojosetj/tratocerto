@@ -22,7 +22,7 @@ public class SecurityConfig {
     /** Configura rotas públicas, isolamento por papel e autenticação por formulário. */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http.authorizeHttpRequests(auth -> auth.requestMatchers("/", "/login", "/error")
+        return http.authorizeHttpRequests(auth -> auth.requestMatchers("/", "/login", "/error", "/css/**")
                         .permitAll()
                         .requestMatchers("/produtor/**")
                         .hasRole("PRODUCER")

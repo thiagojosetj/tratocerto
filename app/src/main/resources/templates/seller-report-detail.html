@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Detalhe do Relatório (Vendedor)</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/seller-layout :: header('reports')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <p><a th:href="@{/vendedor/relatorios}">← Voltar aos relatórios comparativos</a></p>
+        <h1>Histórico Comparativo — Vendedor</h1>
+        <p>
+            Cliente: <strong th:text="${detail.producerOperationalLabel()}">Cliente</strong>
+            | Produto: <strong th:text="${detail.productName()}">Produto</strong>
+            (<span th:text="${detail.troughId()}">cocho</span>)
+            | Embalagem: <span th:text="${detail.packagingLabel()}">saco</span>
+        </p>
+        <p>
+            <span class="badge"
+                  th:classappend="' badge-report-' + ${report.status().name()}"
+                  th:text="${report.status().labelPtBr()}">Situação</span>
+            <span class="muted">
+                | Referência: <strong th:text="${report.asOfDate()}"></strong>
+                | Seca: <span th:text="${detail.drySeasonStart()}"></span> · Águas: <span th:text="${detail.watersSeasonStart()}"></span>
+            </span>
+        </p>
+        <div class="action-row">
+            <a class="btn btn-secondary" th:href="@{/vendedor/estoques/{id}(id=${detail.stockAccountId()})}">Abrir detalhe operacional do estoque</a>
+            <a class="btn btn-secondary" th:href="@{/vendedor/estoques/{id}/metricas(id=${detail.stockAccountId()})}">Gerenciar métrica do cliente</a>
+        </div>
+    </section>
+
+    <div th:replace="~{fragments/report-sections :: detailBody(${detail}, ${report}, true)}"></div>
+</main>
+</body>
+</html>

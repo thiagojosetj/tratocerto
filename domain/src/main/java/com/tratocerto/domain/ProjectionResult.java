@@ -44,15 +44,33 @@ public record ProjectionResult(
      * @return resumo textual rotulado como projeção
      */
     public String formatDaysRemainingPtBr() {
+        return formatDaysRemainingPtBr(status, adLibitum, minDaysRemaining, maxDaysRemaining);
+    }
+
+    /**
+     * Formata dias restantes de forma uniforme e honesta entre projeções e avisos internos.
+     *
+     * @param status estado estrutural da projeção
+     * @param adLibitum {@code true} quando consumo livre exige faixa
+     * @param minDaysRemaining menor duração projetada
+     * @param maxDaysRemaining maior duração projetada quando fechada
+     * @return texto rotulado como projeção
+     */
+    static String formatDaysRemainingPtBr(
+            ProjectionStatus status,
+            boolean adLibitum,
+            Optional<Integer> minDaysRemaining,
+            Optional<Integer> maxDaysRemaining) {
         if (status != ProjectionStatus.PROJECTED) {
             return status.labelPtBr();
         }
         int minDays = minDaysRemaining.orElseThrow();
         if (adLibitum) {
             if (maxDaysRemaining.isPresent()) {
-                return "Projeção: entre " + minDays + " e " + maxDaysRemaining.get() + " dias";
+                int maxDays = maxDaysRemaining.get();
+                return "Projeção: entre " + minDays + " e " + maxDays + (maxDays == 1 ? " dia" : " dias");
             }
-            return "Projeção: a partir de " + minDays + " dias";
+            return "Projeção: a partir de " + minDays + (minDays == 1 ? " dia" : " dias");
         }
         return "Projeção: ≈" + minDays + (minDays == 1 ? " dia" : " dias");
     }
