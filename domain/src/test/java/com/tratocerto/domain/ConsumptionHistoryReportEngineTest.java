@@ -398,19 +398,21 @@ class ConsumptionHistoryReportEngineTest {
         ConsumptionMetricProfile storeMetric =
                 ReferenceConsumptionDefaults.fixedCorePerHead("m-fix", nov01, EventAuthor.SELLER, 1_000L);
 
-        // Contagem maior que o disponível (120 kg > 90 kg) no Período 1 + consumo zerado com rebanho ativo no Período 2
+        // 1. Contagem maior que disponível -> INCONSISTENT_STOCK_INCREASE e período subsequente suspenso (L2-02)
+        // + openPeriod suspenso com availability = INCONSISTENT
+        LocalDate nov10 = LocalDate.of(2026, 11, 10);
         List<StockEvent> stock = List.of(
                 new StockEvent.StockDelivered(
                         "d1", KEY_FEED, nov01, Mass.ofKilograms(90L), SACK_30, EventAuthor.SELLER),
                 new StockEvent.PhysicalInventoryCheck(
                         "c1", KEY_FEED, nov04, Mass.ofKilograms(120L), EventAuthor.PRODUCER),
                 new StockEvent.PhysicalInventoryCheck(
-                        "c2", KEY_FEED, nov08, Mass.ofKilograms(90L), EventAuthor.PRODUCER));
+                        "c2", KEY_FEED, nov08, Mass.ofKilograms(70L), EventAuthor.PRODUCER));
         List<HerdEvent> herd = List.of(new HerdEvent.LotDeclared(
                 "h1", nov01, "lote-1", KEY_FEED, 5, Mass.ofKilograms(300L), Mass.ZERO, EventAuthor.PRODUCER));
 
         ConsumptionHistoryReport report = ConsumptionHistoryReportEngine.generate(
-                KEY_FEED, nov08, SACK_30, stock, herd, List.of(storeMetric), CALENDAR);
+                KEY_FEED, nov10, SACK_30, stock, herd, List.of(storeMetric), CALENDAR);
 
         assertEquals(ConsumptionReportStatus.UNRESOLVED_INCONSISTENCY, report.status());
         assertTrue(report.hasUnresolvedInconsistency());
@@ -422,8 +424,33 @@ class ConsumptionHistoryReportEngineTest {
                 ComparisonPeriodStatus.INCONSISTENT_STOCK_INCREASE,
                 report.closedPeriods().get(0).status());
         assertEquals(
-                ComparisonPeriodStatus.INCONSISTENT_ZERO_CONSUMPTION,
+                ComparisonPeriodStatus.SUSPENDED_BY_PRIOR_INCONSISTENCY,
                 report.closedPeriods().get(1).status());
+        assertEquals(
+                PillarAvailability.INCONSISTENT,
+                report.closedPeriods().get(1).measured().availability());
+        assertTrue(report.closedPeriods().get(1).measuredVsStoreVariance().isEmpty());
+        assertEquals(
+                PillarAvailability.INCONSISTENT,
+                report.openPeriod().orElseThrow().measured().availability());
+
+        // 2. Consumo zerado com rebanho ativo -> INCONSISTENT_ZERO_CONSUMPTION
+        ConsumptionHistoryReport zeroConsReport = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov08,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "dz", KEY_FEED, nov01, Mass.ofKilograms(90L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "cz", KEY_FEED, nov08, Mass.ofKilograms(90L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(storeMetric),
+                CALENDAR);
+        assertEquals(
+                ComparisonPeriodStatus.INCONSISTENT_ZERO_CONSUMPTION,
+                zeroConsReport.closedPeriods().get(0).status());
+        assertEquals(1, zeroConsReport.inconsistentPeriodsCount());
     }
 
     @Test
@@ -522,7 +549,9 @@ class ConsumptionHistoryReportEngineTest {
         assertEquals(
                 ConsumptionVarianceStatus.WITHIN_EXPECTED,
                 ConsumptionVariance.between(3_000L, 2_000L, 3_000L, true).status());
-        assertEquals(0L, ConsumptionVariance.between(100L, 0L, 0L, false).divergenceBasisPoints());
+        ConsumptionVariance zeroProjected = ConsumptionVariance.between(100L, 0L, 0L, false);
+        assertEquals(0L, zeroProjected.divergenceBasisPoints());
+        assertEquals("+100 g acima do projetado (base projetada 0 kg; % indefinido)", zeroProjected.summaryPtBr());
 
         // Múltiplas entregas na data inicial + entrega na data da conferência + eventos de outro estoque e futuro
         ConsumptionMetricProfile storeA =
@@ -727,14 +756,18 @@ class ConsumptionHistoryReportEngineTest {
         LocalDate nov05 = LocalDate.of(2026, 11, 5);
         LocalDate nov07 = LocalDate.of(2026, 11, 7);
 
-        // 1. Mesmo effectiveDate: SELLER_METRIC vence REFERENCE_DEFAULT_ACCEPTED pela precedência em
-        // METRIC_CHRONOLOGICAL_ORDER
+        // 1. Mesmo effectiveDate E mesma versão (1): SELLER_METRIC vence REFERENCE_DEFAULT_ACCEPTED pela precedência
         ConsumptionMetricProfile refDefault =
                 ReferenceConsumptionDefaults.fixedCorePerHead("m-ref", nov01, EventAuthor.SELLER, 1_000L);
-        ConsumptionMetricProfile sellerSameDay = refDefault.customizeBySeller(
+        ConsumptionMetricProfile sellerSameDay = new ConsumptionMetricProfile(
+                "m-sel-same-v1",
+                1,
                 nov01,
                 EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
                 "Regra loja 2 kg/cab/dia",
+                false,
+                MatterBasis.AS_FED,
                 Mass.ZERO,
                 List.of(WeightBracketRule.openEnded(
                         Mass.ZERO,
@@ -789,6 +822,8 @@ class ConsumptionHistoryReportEngineTest {
                         .storeProjected()
                         .appliedMetricSource()
                         .orElseThrow());
+        assertFalse(report.storeAggregate().anyAdLibitum());
+        assertFalse(report.storeAggregate().multipleVersions());
         assertEquals(
                 "Comparável em todos os 1 período(s) medido(s).",
                 report.storeAggregate().notePtBr());
@@ -887,6 +922,176 @@ class ConsumptionHistoryReportEngineTest {
                 CALENDAR);
         assertTrue(noMetricMeasured.storeAggregate().notePtBr().contains("Nenhuma métrica da loja"));
         assertTrue(noMetricMeasured.clientDeclaredAggregate().notePtBr().contains("Nenhuma sobrescrita"));
+    }
+
+    @Test
+    void enforcesMixedHistoryInconsistencyBoundaryMixedMatterBasisAndPartialCoverageTransparency() {
+        LocalDate nov01 = LocalDate.of(2026, 11, 1);
+        LocalDate nov03 = LocalDate.of(2026, 11, 3);
+        LocalDate nov05 = LocalDate.of(2026, 11, 5);
+        LocalDate nov08 = LocalDate.of(2026, 11, 8);
+        LocalDate nov10 = LocalDate.of(2026, 11, 10);
+        List<HerdEvent> herd = List.of(new HerdEvent.LotDeclared(
+                "h1", nov01, "lote-1", KEY_FEED, 2, Mass.ofKilograms(300L), Mass.ZERO, EventAuthor.PRODUCER));
+
+        // 1. Histórico misto: Período 1 MEASURED (nov01..nov05) -> Período 2 INCONSISTENT_STOCK_INCREASE (nov05..nov08)
+        //    -> Período 3 SUSPENDED_BY_PRIOR_INCONSISTENCY (nov08..nov10). Apenas Período 1 entra no agregado!
+        ConsumptionMetricProfile storeV1 =
+                ReferenceConsumptionDefaults.fixedCorePerHead("m-mix", nov01, EventAuthor.SELLER, 1_000L);
+        ConsumptionHistoryReport mixedInconsistency = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov10,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "d1", KEY_FEED, nov01, Mass.ofKilograms(100L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c1", KEY_FEED, nov05, Mass.ofKilograms(90L), EventAuthor.PRODUCER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c2", KEY_FEED, nov08, Mass.ofKilograms(110L), EventAuthor.PRODUCER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c3", KEY_FEED, nov10, Mass.ofKilograms(80L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(storeV1),
+                CALENDAR);
+        assertEquals(ConsumptionReportStatus.UNRESOLVED_INCONSISTENCY, mixedInconsistency.status());
+        assertEquals(1, mixedInconsistency.measuredPeriodsCount());
+        assertEquals(2, mixedInconsistency.inconsistentPeriodsCount());
+        assertEquals(
+                Mass.ofKilograms(10L), mixedInconsistency.totalMeasuredMass().orElseThrow());
+        assertEquals(1, mixedInconsistency.storeAggregate().comparableMeasuredPeriods());
+        assertEquals(
+                Mass.ofKilograms(8L),
+                mixedInconsistency.storeAggregate().minProjectedMass().orElseThrow());
+
+        // 2. Entrega na própria asOfDate sem conferência (openPeriod vazio, closedPeriods vazio) -> INSUFFICIENT_DATA
+        ConsumptionHistoryReport deliveredOnAsOf = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov01,
+                SACK_30,
+                List.of(new StockEvent.StockDelivered(
+                        "d-same", KEY_FEED, nov01, Mass.ofKilograms(30L), SACK_30, EventAuthor.SELLER)),
+                herd,
+                List.of(storeV1),
+                CALENDAR);
+        assertEquals(ConsumptionReportStatus.INSUFFICIENT_DATA, deliveredOnAsOf.status());
+        assertTrue(deliveredOnAsOf.openPeriod().isEmpty());
+
+        // 3. Mistura de MatterBasis (AS_FED -> DRY_MATTER) dentro de um período e entre períodos -> MIXED_MATTER_BASIS
+        ConsumptionMetricProfile dryMetric = new ConsumptionMetricProfile(
+                "m-dry",
+                1,
+                nov03,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Base seca",
+                false,
+                MatterBasis.DRY_MATTER,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_500L)),
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_500L)))));
+        ConsumptionHistoryReport mixedInsidePeriod = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov05,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "d1", KEY_FEED, nov01, Mass.ofKilograms(60L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c1", KEY_FEED, nov05, Mass.ofKilograms(50L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(storeV1, dryMetric),
+                CALENDAR);
+        MetricPillarConsumption mixedPillar =
+                mixedInsidePeriod.closedPeriods().get(0).storeProjected();
+        assertEquals(PillarAvailability.MIXED_MATTER_BASIS, mixedPillar.availability());
+        assertTrue(mixedPillar.formatSourceSummaryPtBr().contains("Matéria natural e Matéria seca"));
+        assertEquals(
+                PillarAvailability.MIXED_MATTER_BASIS,
+                mixedInsidePeriod.storeAggregate().availability());
+
+        // Mistura de MatterBasis entre dois períodos distintos (Período 1 AS_FED, Período 2 DRY_MATTER)
+        ConsumptionMetricProfile dryFromNov05 = new ConsumptionMetricProfile(
+                "m-dry-2",
+                1,
+                nov05,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Base seca P2",
+                false,
+                MatterBasis.DRY_MATTER,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_500L)),
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_500L)))));
+        ConsumptionHistoryReport mixedAcrossPeriods = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov08,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "d1", KEY_FEED, nov01, Mass.ofKilograms(90L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c1", KEY_FEED, nov05, Mass.ofKilograms(80L), EventAuthor.PRODUCER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c2", KEY_FEED, nov08, Mass.ofKilograms(70L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(storeV1, dryFromNov05),
+                CALENDAR);
+        assertEquals(
+                PillarAvailability.MIXED_MATTER_BASIS,
+                mixedAcrossPeriods.storeAggregate().availability());
+
+        // 4. Múltiplas versões/origens entre períodos e alternância ad libitum (true -> false) com mesma MatterBasis
+        ConsumptionMetricProfile adLibP1 = new ConsumptionMetricProfile(
+                "m-adlib",
+                1,
+                nov01,
+                EventAuthor.SELLER,
+                MetricSource.REFERENCE_DEFAULT_ACCEPTED,
+                "AdLib P1",
+                true,
+                MatterBasis.AS_FED,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        new IntakeFormula.FixedPerHead(Mass.ofGrams(800L), Mass.ofGrams(1_200L)),
+                        new IntakeFormula.FixedPerHead(Mass.ofGrams(800L), Mass.ofGrams(1_200L)))));
+        ConsumptionMetricProfile ctrlP2 = new ConsumptionMetricProfile(
+                "m-ctrl",
+                1,
+                nov05,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Ctrl P2",
+                false,
+                MatterBasis.AS_FED,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_000L)),
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_000L)))));
+        ConsumptionHistoryReport multiVersionAndAdLib = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov08,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "d1", KEY_FEED, nov01, Mass.ofKilograms(90L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c1", KEY_FEED, nov05, Mass.ofKilograms(82L), EventAuthor.PRODUCER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c2", KEY_FEED, nov08, Mass.ofKilograms(76L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(adLibP1, ctrlP2),
+                CALENDAR);
+        assertTrue(multiVersionAndAdLib.storeAggregate().anyAdLibitum());
+        assertTrue(multiVersionAndAdLib.storeAggregate().multipleVersions());
+        assertTrue(
+                multiVersionAndAdLib.storeAggregate().formatSourceSummaryPtBr().contains("múltiplas versões/origens"));
     }
 
     private static LocalDate oct05(LocalDate oct03) {

@@ -87,6 +87,9 @@
                     <span class="muted">Projetado (Loja / Padrão)</span>
                     <strong th:text="${r.storeAggregate().formatProjectedTotalPtBr()}">Projeção</strong>
                     <span class="muted" th:text="${r.storeAggregate().formatSourceSummaryPtBr()}">Origem</span>
+                    <span class="muted"
+                          th:if="${r.storeAggregate().comparableMeasuredPeriods() > 0 and r.storeAggregate().comparableMeasuredPeriods() < r.storeAggregate().totalMeasuredPeriods()}"
+                          th:text="${r.storeAggregate().notePtBr()} + ' Medido comparável: ' + ${r.storeAggregate().formatComparableMeasuredTotalPtBr()}">Base comparável</span>
                     <span class="badge"
                           th:if="${r.storeAggregate().variance().isPresent()}"
                           th:classappend="' badge-variance-' + ${r.storeAggregate().variance().get().status().name()}"
@@ -96,6 +99,9 @@
                     <span class="muted">Declarado no Lote</span>
                     <strong th:text="${r.clientDeclaredAggregate().formatProjectedTotalPtBr()}">Declarado</strong>
                     <span class="muted" th:text="${r.clientDeclaredAggregate().formatSourceSummaryPtBr()}">Origem</span>
+                    <span class="muted"
+                          th:if="${r.clientDeclaredAggregate().comparableMeasuredPeriods() > 0 and r.clientDeclaredAggregate().comparableMeasuredPeriods() < r.clientDeclaredAggregate().totalMeasuredPeriods()}"
+                          th:text="${r.clientDeclaredAggregate().notePtBr()} + ' Medido comparável: ' + ${r.clientDeclaredAggregate().formatComparableMeasuredTotalPtBr()}">Base comparável</span>
                     <span class="badge"
                           th:if="${r.clientDeclaredAggregate().variance().isPresent()}"
                           th:classappend="' badge-variance-' + ${r.clientDeclaredAggregate().variance().get().status().name()}"

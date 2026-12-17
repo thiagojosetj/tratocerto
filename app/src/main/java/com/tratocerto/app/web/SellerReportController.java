@@ -32,7 +32,7 @@ public class SellerReportController {
             @RequestParam(required = false) String produto,
             @RequestParam(required = false) String situacao,
             Model model) {
-        String activeStatus = ReportFilterSupport.normalizeFilter(situacao);
+        String activeStatus = ConsumptionHistoryApplicationService.normalizeStatusFilter(situacao);
         SellerHistoryReportCenterView center = historyService.loadSellerReportCenter(produtor, produto, activeStatus);
         model.addAttribute("center", center);
         model.addAttribute("pendingAlertCount", inAppAlertService.countSellerPendingAlerts());
@@ -41,8 +41,11 @@ public class SellerReportController {
 
     /** Exibe o detalhe por período do relatório comparativo de um estoque consentido (404 se negado/inexistente). */
     @GetMapping("/{stockAccountId}")
-    public String reportDetail(@PathVariable String stockAccountId, Model model) {
-        HistoryReportDetailView detail = historyService.loadSellerStockReportDetail(stockAccountId);
+    public String reportDetail(
+            @PathVariable String stockAccountId,
+            @RequestParam(name = "completo", defaultValue = "false") boolean showAll,
+            Model model) {
+        HistoryReportDetailView detail = historyService.loadSellerStockReportDetail(stockAccountId, showAll);
         model.addAttribute("detail", detail);
         model.addAttribute("report", detail.report());
         model.addAttribute("pendingAlertCount", inAppAlertService.countSellerPendingAlerts());

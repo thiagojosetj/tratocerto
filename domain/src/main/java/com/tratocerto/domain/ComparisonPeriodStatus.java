@@ -6,6 +6,7 @@ public enum ComparisonPeriodStatus {
     OPEN_AWAITING_CHECK("Período em aberto (aguardando conferência física)", false),
     INCONSISTENT_STOCK_INCREASE("Inconsistência: contagem acima do disponível", true),
     INCONSISTENT_ZERO_CONSUMPTION("Inconsistência: consumo zerado com rebanho ativo", true),
+    SUSPENDED_BY_PRIOR_INCONSISTENCY("Suspenso por inconsistência física anterior", true),
     NO_HERD_IN_PERIOD("Sem rebanho declarado no período", false),
     ZERO_ELAPSED_DAYS("Conferência no mesmo dia da âncora", false);
 

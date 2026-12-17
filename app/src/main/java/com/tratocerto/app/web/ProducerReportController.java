@@ -36,7 +36,7 @@ public class ProducerReportController {
             @RequestParam(required = false) String situacao,
             Model model) {
         String producerId = requireProducerId(user);
-        String activeStatus = ReportFilterSupport.normalizeFilter(situacao);
+        String activeStatus = ConsumptionHistoryApplicationService.normalizeStatusFilter(situacao);
         ProducerHistoryReportCenterView center =
                 historyService.loadProducerReportCenter(producerId, produto, activeStatus);
         model.addAttribute("center", center);
@@ -47,9 +47,13 @@ public class ProducerReportController {
     /** Exibe o detalhe por período do relatório de um estoque do produtor (HTTP 404 caso alheio). */
     @GetMapping("/{stockAccountId}")
     public String reportDetail(
-            @AuthenticationPrincipal AuthenticatedUser user, @PathVariable String stockAccountId, Model model) {
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable String stockAccountId,
+            @RequestParam(name = "completo", defaultValue = "false") boolean showAll,
+            Model model) {
         String producerId = requireProducerId(user);
-        HistoryReportDetailView detail = historyService.loadProducerStockReportDetail(producerId, stockAccountId);
+        HistoryReportDetailView detail =
+                historyService.loadProducerStockReportDetail(producerId, stockAccountId, showAll);
         model.addAttribute("detail", detail);
         model.addAttribute("report", detail.report());
         model.addAttribute("pendingAlertCount", inAppAlertService.countProducerPendingAlerts(producerId));

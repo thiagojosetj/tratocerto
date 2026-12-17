@@ -4,6 +4,7 @@ package com.tratocerto.domain;
 public enum PillarAvailability {
     AVAILABLE("Disponível"),
     PARTIAL_COVERAGE("Cobertura parcial no período"),
+    MIXED_MATTER_BASIS("Bases de matéria incompatíveis (MN × MS)"),
     NOT_CONFIGURED("Não configurada / não aceita"),
     NOT_DECLARED("Não declarada no cliente"),
     AWAITING_PHYSICAL_CHECK("Aguardando conferência física"),

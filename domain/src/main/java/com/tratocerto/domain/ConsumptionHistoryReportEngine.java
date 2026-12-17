@@ -124,6 +124,7 @@ public final class ConsumptionHistoryReportEngine {
                             anchorGrams,
                             0L,
                             check,
+                            hasUnresolvedInconsistency,
                             herdEvents,
                             orderedStoreMetrics,
                             orderedClientMetrics,
@@ -154,6 +155,7 @@ public final class ConsumptionHistoryReportEngine {
                     anchorGrams,
                     deliveriesInPeriod,
                     check,
+                    hasUnresolvedInconsistency,
                     herdEvents,
                     orderedStoreMetrics,
                     orderedClientMetrics,
@@ -177,6 +179,7 @@ public final class ConsumptionHistoryReportEngine {
                     anchorGrams,
                     deliveriesInOpenPeriod,
                     asOfDate,
+                    hasUnresolvedInconsistency,
                     herdEvents,
                     orderedStoreMetrics,
                     orderedClientMetrics,
@@ -217,6 +220,7 @@ public final class ConsumptionHistoryReportEngine {
             long anchorGrams,
             long deliveriesInPeriodGrams,
             StockEvent.PhysicalInventoryCheck check,
+            boolean priorInconsistency,
             List<HerdEvent> herdEvents,
             List<ConsumptionMetricProfile> storeMetrics,
             List<ConsumptionMetricProfile> clientMetrics,
@@ -231,6 +235,41 @@ public final class ConsumptionHistoryReportEngine {
         Mass anchorMass = Mass.ofGrams(anchorGrams);
         Mass deliveriesMass = Mass.ofGrams(deliveriesInPeriodGrams);
         Mass availableMass = Mass.ofGrams(availableGrams);
+
+        if (priorInconsistency) {
+            MetricPillarConsumption storePillar =
+                    toMetricPillar(sim.storeAccumulator(), sim.activeHerdDays(), sim.headDays(), packagingUnit, true);
+            MetricPillarConsumption clientPillar =
+                    toMetricPillar(sim.clientAccumulator(), sim.activeHerdDays(), sim.headDays(), packagingUnit, false);
+            String explanation =
+                    "Medição suspensa: existe inconsistência física anterior não resolvida nesta linha do tempo.";
+            MeasuredConsumption measured = new MeasuredConsumption(
+                    PillarAvailability.INCONSISTENT,
+                    anchorMass,
+                    deliveriesMass,
+                    availableMass,
+                    Optional.of(check.countedMass()),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(check.author()),
+                    explanation);
+            ConsumptionComparisonPeriod period = new ConsumptionComparisonPeriod(
+                    periodIndex,
+                    false,
+                    startDate,
+                    endDate,
+                    elapsedDays,
+                    sim.activeHerdDays(),
+                    sim.headDays(),
+                    ComparisonPeriodStatus.SUSPENDED_BY_PRIOR_INCONSISTENCY,
+                    storePillar,
+                    clientPillar,
+                    measured,
+                    Optional.empty(),
+                    Optional.empty());
+            return new PeriodBuildOutcome(period, true, availableGrams);
+        }
 
         if (countedGrams > availableGrams) {
             MetricPillarConsumption storePillar =
@@ -442,6 +481,7 @@ public final class ConsumptionHistoryReportEngine {
             long anchorGrams,
             long deliveriesInPeriodGrams,
             LocalDate asOfDate,
+            boolean hasUnresolvedInconsistency,
             List<HerdEvent> herdEvents,
             List<ConsumptionMetricProfile> storeMetrics,
             List<ConsumptionMetricProfile> clientMetrics,
@@ -463,8 +503,16 @@ public final class ConsumptionHistoryReportEngine {
                 ? ComparisonPeriodStatus.NO_HERD_IN_PERIOD
                 : ComparisonPeriodStatus.OPEN_AWAITING_CHECK;
 
+        PillarAvailability measuredAvailability = hasUnresolvedInconsistency
+                ? PillarAvailability.INCONSISTENT
+                : PillarAvailability.AWAITING_PHYSICAL_CHECK;
+        String measuredExplanation = hasUnresolvedInconsistency
+                ? "Período em aberto suspenso até resolução da inconsistência física pendente."
+                : "Período ainda em aberto até "
+                        + asOfDate
+                        + "; consumo real será medido na próxima conferência física.";
         MeasuredConsumption measured = new MeasuredConsumption(
-                PillarAvailability.AWAITING_PHYSICAL_CHECK,
+                measuredAvailability,
                 anchorMass,
                 deliveriesMass,
                 availableMass,
@@ -473,9 +521,7 @@ public final class ConsumptionHistoryReportEngine {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                "Período ainda em aberto até "
-                        + asOfDate
-                        + "; consumo real será medido na próxima conferência física.");
+                measuredExplanation);
 
         return new ConsumptionComparisonPeriod(
                 periodIndex,
@@ -565,6 +611,33 @@ public final class ConsumptionHistoryReportEngine {
                     ? "Nenhuma métrica da loja ou padrão de referência aceito vigente no período."
                     : "Nenhuma sobrescrita/declaração específica do cliente vigente no período.";
             return buildNoWindowPillar(unavailable, note);
+        }
+        if (acc.mixedMatterBasis) {
+            ConsumptionMetricProfile last = acc.lastProfile;
+            String note = "Regra alternou entre Matéria natural e Matéria seca no período ("
+                    + acc.coveredActiveDays
+                    + "/"
+                    + totalActiveDays
+                    + " dia(s) cobertos); totais incompatíveis omitidos.";
+            return new MetricPillarConsumption(
+                    PillarAvailability.MIXED_MATTER_BASIS,
+                    acc.anyAdLibitum,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(last.profileId()),
+                    Optional.of(last.source()),
+                    Optional.of(last.author()),
+                    Optional.of(last.matterBasis()),
+                    Optional.of(last.version()),
+                    Optional.of(last.ruleDescription()),
+                    acc.multipleVersions,
+                    acc.coveredActiveDays,
+                    totalActiveDays,
+                    note);
         }
         if (acc.missingActiveDays > 0L) {
             ConsumptionMetricProfile last = acc.lastProfile;
@@ -761,12 +834,16 @@ public final class ConsumptionHistoryReportEngine {
         int comparableCount = 0;
         boolean anyAdLibitum = false;
         boolean anyPartial = false;
+        boolean anyMixedBasis = false;
+        boolean multipleVersions = false;
         long comparableHeadDays = 0L;
         long minProjectedGrams = 0L;
         long maxProjectedGrams = 0L;
         long comparableMeasuredGrams = 0L;
+        String firstProfileId = null;
         MetricSource latestSource = null;
         Integer latestVersion = null;
+        MatterBasis firstMatterBasis = null;
         MatterBasis latestMatterBasis = null;
 
         for (ConsumptionComparisonPeriod period : closedPeriods) {
@@ -776,6 +853,8 @@ public final class ConsumptionHistoryReportEngine {
             MetricPillarConsumption pillar = isStorePillar ? period.storeProjected() : period.clientDeclared();
             if (pillar.availability() == PillarAvailability.PARTIAL_COVERAGE) {
                 anyPartial = true;
+            } else if (pillar.availability() == PillarAvailability.MIXED_MATTER_BASIS) {
+                anyMixedBasis = true;
             }
             if (pillar.availability() != PillarAvailability.AVAILABLE) {
                 continue;
@@ -790,9 +869,34 @@ public final class ConsumptionHistoryReportEngine {
             comparableMeasuredGrams = Math.addExact(
                     comparableMeasuredGrams,
                     period.measured().consumedMass().orElseThrow().grams());
-            latestSource = pillar.appliedMetricSource().orElse(latestSource);
-            latestVersion = pillar.appliedMetricVersion().orElse(latestVersion);
-            latestMatterBasis = pillar.appliedMatterBasis().orElse(latestMatterBasis);
+            String profileId = pillar.appliedProfileId().orElseThrow();
+            MetricSource source = pillar.appliedMetricSource().orElseThrow();
+            int version = pillar.appliedMetricVersion().orElseThrow();
+            MatterBasis basis = pillar.appliedMatterBasis().orElseThrow();
+            if (firstMatterBasis == null) {
+                firstMatterBasis = basis;
+                firstProfileId = profileId;
+            } else {
+                if (firstMatterBasis != basis) {
+                    anyMixedBasis = true;
+                }
+                if (!firstProfileId.equals(profileId) || latestSource != source || latestVersion != version) {
+                    multipleVersions = true;
+                }
+            }
+            if (pillar.multipleVersionsInPeriod()) {
+                multipleVersions = true;
+            }
+            latestSource = source;
+            latestVersion = version;
+            latestMatterBasis = basis;
+        }
+
+        if (anyMixedBasis) {
+            return emptyAggregate(
+                    PillarAvailability.MIXED_MATTER_BASIS,
+                    totalMeasuredPeriods,
+                    "Períodos medidos alternaram entre Matéria natural e Matéria seca; totais incompatíveis omitidos.");
         }
 
         if (comparableCount == 0) {
@@ -832,6 +936,7 @@ public final class ConsumptionHistoryReportEngine {
                 comparableCount,
                 totalMeasuredPeriods,
                 anyAdLibitum,
+                multipleVersions,
                 comparableHeadDays,
                 Optional.of(minMass),
                 Optional.of(maxMass),
@@ -855,6 +960,7 @@ public final class ConsumptionHistoryReportEngine {
                 availability,
                 0,
                 totalMeasuredPeriods,
+                false,
                 false,
                 0L,
                 Optional.empty(),
@@ -994,9 +1100,16 @@ public final class ConsumptionHistoryReportEngine {
         private long missingActiveDays;
         private boolean anyAdLibitum;
         private boolean multipleVersions;
+        private boolean mixedMatterBasis;
+        private MatterBasis firstMatterBasis;
         private ConsumptionMetricProfile lastProfile;
 
         private void recordProfile(ConsumptionMetricProfile profile) {
+            if (firstMatterBasis == null) {
+                firstMatterBasis = profile.matterBasis();
+            } else if (firstMatterBasis != profile.matterBasis()) {
+                mixedMatterBasis = true;
+            }
             if (lastProfile != null
                     && (!lastProfile.profileId().equals(profile.profileId())
                             || lastProfile.version() != profile.version())) {

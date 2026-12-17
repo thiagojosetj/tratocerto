@@ -44,6 +44,9 @@
                 <span class="muted" th:text="${report.storeAggregate().formatProjectedPerHeadPtBr()}">—</span>
                 <span class="muted" th:text="${report.storeAggregate().formatSourceSummaryPtBr()}">Origem</span>
                 <span class="muted" th:text="${report.storeAggregate().notePtBr()}">Nota</span>
+                <span class="muted"
+                      th:if="${report.storeAggregate().comparableMeasuredPeriods() > 0 and report.storeAggregate().comparableMeasuredPeriods() < report.storeAggregate().totalMeasuredPeriods()}"
+                      th:text="'Medido nos mesmos períodos: ' + ${report.storeAggregate().formatComparableMeasuredTotalPtBr()} + ' (' + ${report.storeAggregate().formatComparableMeasuredPerHeadPtBr()} + ')'">Comparável</span>
                 <span class="badge"
                       th:if="${report.storeAggregate().variance().isPresent()}"
                       th:classappend="' badge-variance-' + ${report.storeAggregate().variance().get().status().name()}"
@@ -55,6 +58,9 @@
                 <span class="muted" th:text="${report.clientDeclaredAggregate().formatProjectedPerHeadPtBr()}">—</span>
                 <span class="muted" th:text="${report.clientDeclaredAggregate().formatSourceSummaryPtBr()}">Origem</span>
                 <span class="muted" th:text="${report.clientDeclaredAggregate().notePtBr()}">Nota</span>
+                <span class="muted"
+                      th:if="${report.clientDeclaredAggregate().comparableMeasuredPeriods() > 0 and report.clientDeclaredAggregate().comparableMeasuredPeriods() < report.clientDeclaredAggregate().totalMeasuredPeriods()}"
+                      th:text="'Medido nos mesmos períodos: ' + ${report.clientDeclaredAggregate().formatComparableMeasuredTotalPtBr()} + ' (' + ${report.clientDeclaredAggregate().formatComparableMeasuredPerHeadPtBr()} + ')'">Comparável</span>
                 <span class="badge"
                       th:if="${report.clientDeclaredAggregate().variance().isPresent()}"
                       th:classappend="' badge-variance-' + ${report.clientDeclaredAggregate().variance().get().status().name()}"
@@ -104,11 +110,20 @@
 
     <section class="card">
         <h2>Linha do Tempo de Períodos Fechados por Conferência Física</h2>
-        <p class="muted" th:if="${#lists.isEmpty(report.closedPeriods())}">
+        <p class="muted" th:if="${#lists.isEmpty(detail.displayedClosedPeriods())}">
             Nenhuma conferência física registrada para este estoque até o momento.
         </p>
+        <div class="action-row"
+             style="margin-bottom:0.75rem;align-items:center;"
+             th:if="${!detail.showingAllPeriods() and detail.totalClosedPeriods() > #lists.size(detail.displayedClosedPeriods())}">
+            <span class="muted"
+                  th:text="'Exibindo os ' + ${#lists.size(detail.displayedClosedPeriods())} + ' períodos mais recentes de ' + ${detail.totalClosedPeriods()} + ' (totais consolidados acima consideram todos).'">Paginação</span>
+            <a class="btn btn-secondary"
+               th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}"
+               th:text="'Ver todos os ' + ${detail.totalClosedPeriods()} + ' períodos'">Ver todos</a>
+        </div>
         <article class="stock-card"
-                 th:each="period : ${report.closedPeriods()}"
+                 th:each="period : ${detail.displayedClosedPeriods()}"
                  th:classappend="${period.status().isInconsistent()} ? ' alert-card-inconsistency' : ''">
             <div class="stock-card-top">
                 <div>
@@ -158,8 +173,14 @@
     <section class="card">
         <h2>Auditoria de Versões de Métricas Aplicáveis</h2>
         <details>
-            <summary>Métricas da Loja / Padrão (<span th:text="${#lists.size(detail.storeMetricHistory())}">0</span> versões)</summary>
+            <summary>Métricas da Loja / Padrão (<span th:text="${detail.totalStoreMetricVersions()}">0</span> versões)</summary>
             <p class="muted" th:if="${#lists.isEmpty(detail.storeMetricHistory())}">Nenhuma métrica da loja configurada para este produto.</p>
+            <p class="muted"
+               th:if="${!detail.showingAllPeriods() and detail.totalStoreMetricVersions() > #lists.size(detail.storeMetricHistory())}">
+                Exibindo as <span th:text="${#lists.size(detail.storeMetricHistory())}">0</span> versões mais recentes de
+                <span th:text="${detail.totalStoreMetricVersions()}">0</span>.
+                <a th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}">Ver histórico completo</a>
+            </p>
             <div class="table-scroll" th:if="${!#lists.isEmpty(detail.storeMetricHistory())}" style="margin-top:0.65rem;">
                 <table>
                     <thead>
@@ -186,8 +207,14 @@
         </details>
 
         <details>
-            <summary>Sobrescritas Declaradas do Cliente (<span th:text="${#lists.size(detail.clientMetricHistory())}">0</span> versões)</summary>
+            <summary>Sobrescritas Declaradas do Cliente (<span th:text="${detail.totalClientMetricVersions()}">0</span> versões)</summary>
             <p class="muted" th:if="${#lists.isEmpty(detail.clientMetricHistory())}">Nenhuma sobrescrita declarada para este cliente/cocho.</p>
+            <p class="muted"
+               th:if="${!detail.showingAllPeriods() and detail.totalClientMetricVersions() > #lists.size(detail.clientMetricHistory())}">
+                Exibindo as <span th:text="${#lists.size(detail.clientMetricHistory())}">0</span> versões mais recentes de
+                <span th:text="${detail.totalClientMetricVersions()}">0</span>.
+                <a th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}">Ver histórico completo</a>
+            </p>
             <div class="table-scroll" th:if="${!#lists.isEmpty(detail.clientMetricHistory())}" style="margin-top:0.65rem;">
                 <table>
                     <thead>

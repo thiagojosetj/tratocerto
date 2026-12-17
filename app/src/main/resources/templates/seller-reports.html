@@ -97,6 +97,9 @@
                         <div th:text="${r.storeAggregate().formatProjectedTotalPtBr()}">Projeção</div>
                         <div class="muted" th:text="${r.storeAggregate().formatProjectedPerHeadPtBr()}">—</div>
                         <div class="muted" th:text="${r.storeAggregate().formatSourceSummaryPtBr()}">Origem</div>
+                        <div class="muted"
+                             th:if="${r.storeAggregate().comparableMeasuredPeriods() > 0 and r.storeAggregate().comparableMeasuredPeriods() < r.storeAggregate().totalMeasuredPeriods()}"
+                             th:text="${r.storeAggregate().notePtBr()} + ' Medido comparável: ' + ${r.storeAggregate().formatComparableMeasuredTotalPtBr()}">Base comparável</div>
                         <div th:if="${r.storeAggregate().variance().isPresent()}">
                             <span class="badge"
                                   th:classappend="' badge-variance-' + ${r.storeAggregate().variance().get().status().name()}"
@@ -107,6 +110,9 @@
                         <div th:text="${r.clientDeclaredAggregate().formatProjectedTotalPtBr()}">Declarado</div>
                         <div class="muted" th:text="${r.clientDeclaredAggregate().formatProjectedPerHeadPtBr()}">—</div>
                         <div class="muted" th:text="${r.clientDeclaredAggregate().formatSourceSummaryPtBr()}">Origem</div>
+                        <div class="muted"
+                             th:if="${r.clientDeclaredAggregate().comparableMeasuredPeriods() > 0 and r.clientDeclaredAggregate().comparableMeasuredPeriods() < r.clientDeclaredAggregate().totalMeasuredPeriods()}"
+                             th:text="${r.clientDeclaredAggregate().notePtBr()} + ' Medido comparável: ' + ${r.clientDeclaredAggregate().formatComparableMeasuredTotalPtBr()}">Base comparável</div>
                         <div th:if="${r.clientDeclaredAggregate().variance().isPresent()}">
                             <span class="badge"
                                   th:classappend="' badge-variance-' + ${r.clientDeclaredAggregate().variance().get().status().name()}"

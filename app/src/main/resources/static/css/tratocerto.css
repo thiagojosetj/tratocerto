@@ -207,6 +207,7 @@ body {
     margin-top: 0.75rem;
 }
 
+.report-filter-actions button,
 .report-filter-actions .btn {
     margin-top: 0;
 }

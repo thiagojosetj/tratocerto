@@ -85,6 +85,10 @@ public record MetricPillarConsumption(
         }
         String base = formatSourceLabel(
                 appliedMetricSource.get(), appliedMetricVersion.orElseThrow(), appliedMatterBasis.orElseThrow());
+        if (availability == PillarAvailability.PARTIAL_COVERAGE
+                || availability == PillarAvailability.MIXED_MATTER_BASIS) {
+            return base + " — " + availabilityNotePtBr;
+        }
         return multipleVersionsInPeriod ? base + " · múltiplas versões no período" : base;
     }
 

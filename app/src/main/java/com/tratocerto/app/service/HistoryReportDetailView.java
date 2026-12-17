@@ -1,5 +1,6 @@
 package com.tratocerto.app.service;
 
+import com.tratocerto.domain.ConsumptionComparisonPeriod;
 import com.tratocerto.domain.ConsumptionHistoryReport;
 import java.util.List;
 
@@ -15,5 +16,10 @@ public record HistoryReportDetailView(
         String watersSeasonStart,
         Boolean sellerVisibilityGranted,
         ConsumptionHistoryReport report,
+        List<ConsumptionComparisonPeriod> displayedClosedPeriods,
+        int totalClosedPeriods,
+        boolean showingAllPeriods,
         List<SellerMetricHistoryItem> storeMetricHistory,
-        List<SellerMetricHistoryItem> clientMetricHistory) {}
+        int totalStoreMetricVersions,
+        List<SellerMetricHistoryItem> clientMetricHistory,
+        int totalClientMetricVersions) {}

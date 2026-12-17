@@ -65,9 +65,17 @@ public record ConsumptionVariance(
 
         long diff = measuredGrams - minProjectedGrams;
         long bp = computeDivergenceBasisPoints(measuredGrams, minProjectedGrams);
-        String absPct = formatBasisPointsPercent(Math.abs(bp));
         String absKg = FormattedStock.formatGramsAsKg(Math.abs(diff));
         if (diff > 0L) {
+            if (minProjectedGrams == 0L) {
+                return new ConsumptionVariance(
+                        ConsumptionVarianceStatus.ABOVE_PROJECTED,
+                        false,
+                        diff,
+                        0L,
+                        "+" + absKg + " acima do projetado (base projetada 0 kg; % indefinido)");
+            }
+            String absPct = formatBasisPointsPercent(Math.abs(bp));
             return new ConsumptionVariance(
                     ConsumptionVarianceStatus.ABOVE_PROJECTED,
                     false,
@@ -76,6 +84,7 @@ public record ConsumptionVariance(
                     "+" + absPct + "% acima do projetado (+" + absKg + ")");
         }
         if (diff < 0L) {
+            String absPct = formatBasisPointsPercent(Math.abs(bp));
             return new ConsumptionVariance(
                     ConsumptionVarianceStatus.BELOW_PROJECTED,
                     false,

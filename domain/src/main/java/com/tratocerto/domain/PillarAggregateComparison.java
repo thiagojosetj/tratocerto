@@ -11,6 +11,7 @@ public record PillarAggregateComparison(
         int comparableMeasuredPeriods,
         int totalMeasuredPeriods,
         boolean anyAdLibitum,
+        boolean multipleVersions,
         long comparableHeadDays,
         Optional<Mass> minProjectedMass,
         Optional<Mass> maxProjectedMass,
@@ -111,7 +112,8 @@ public record PillarAggregateComparison(
         if (latestMetricSource.isEmpty()) {
             return notePtBr;
         }
-        return MetricPillarConsumption.formatSourceLabel(
+        String base = MetricPillarConsumption.formatSourceLabel(
                 latestMetricSource.get(), latestMetricVersion.orElseThrow(), latestMatterBasis.orElseThrow());
+        return multipleVersions ? base + " · múltiplas versões/origens" : base;
     }
 }

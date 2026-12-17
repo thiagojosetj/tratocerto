@@ -119,6 +119,13 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
                     sack30.type(),
                     sack30.unitGrams(),
                     FIXED_NOW));
+            productRepository.saveAndFlush(new ProductEntity(
+                    "p6-sigiloso",
+                    "Produto Exclusivo Sigiloso 30",
+                    sack30.label(),
+                    sack30.type(),
+                    sack30.unitGrams(),
+                    FIXED_NOW));
 
             appUserRepository.saveAndFlush(new AppUserEntity(
                     "p6-u-seller",
@@ -269,6 +276,7 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         assertFalse(sellerReportsHtml.contains("<script"));
+        assertTrue(sellerReportsHtml.contains("nav-badge"));
         assertTrue(sellerReportsHtml.contains("Fazenda Boa Vista P6"));
         assertTrue(sellerReportsHtml.contains("Exatamente no projetado (0%)"));
         assertTrue(sellerReportsHtml.contains("-20% abaixo do projetado (-25 kg)"));
@@ -277,6 +285,28 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
         assertTrue(sellerReportsHtml.contains("Inconsistência física pendente"));
         assertTrue(sellerReportsHtml.contains("Aguardando conferência física"));
         assertTrue(sellerReportsHtml.contains("/vendedor/relatorios/p6c-sa-ctrl"));
+
+        String filteredInconsHtml = mockMvc.perform(get("/vendedor/relatorios")
+                        .param("produtor", "p6c-prod-alpha")
+                        .param("situacao", "INCONSISTENCIAS")
+                        .with(user(sellerPrincipal)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(filteredInconsHtml.contains("p6c-cocho-inc"));
+        assertFalse(filteredInconsHtml.contains("p6c-cocho-ctrl"));
+
+        String filteredInvalidFallback = mockMvc.perform(get("/vendedor/relatorios")
+                        .param("produtor", "p6c-prod-alpha")
+                        .param("situacao", "INVALIDO")
+                        .with(user(sellerPrincipal)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(filteredInvalidFallback.contains("p6c-cocho-ctrl"));
+        assertTrue(filteredInvalidFallback.contains("p6c-cocho-inc"));
 
         String filteredMeasuredHtml = mockMvc.perform(get("/vendedor/relatorios")
                         .param("produtor", "p6c-prod-alpha")
@@ -367,18 +397,24 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
                 createProducerWithUser("p6s-prod-b", "Estancia Sigilosa P6", "p6s-u-b", "p6s-beta", false);
 
         saveStockAccount("p6s-sa-a", "p6s-prod-a", "p6-racao-ctrl", "p6s-cocho-a");
-        saveStockAccount("p6s-sa-b", "p6s-prod-b", "p6-sem-metrica", "p6s-cocho-b");
-        StockKey keyB = new StockKey("p6s-prod-b", "p6-sem-metrica", "p6s-cocho-b");
+        saveStockAccount("p6s-sa-b", "p6s-prod-b", "p6-sigiloso", "p6s-cocho-b");
+        StockKey keyB = new StockKey("p6s-prod-b", "p6-sigiloso", "p6s-cocho-b");
         writeService.recordSellerStockEvent(
                 "p6s-sa-b",
                 new StockEvent.StockDelivered(
                         "p6s-d-b", keyB, nov01, Mass.ofKilograms(90L), sack30, EventAuthor.SELLER));
 
-        // 1. Anônimo -> 302 para /login
+        // 1. Anônimo -> 302 para /login (listas e detalhes)
         mockMvc.perform(get("/vendedor/relatorios"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login"));
+        mockMvc.perform(get("/vendedor/relatorios/p6s-sa-b"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
         mockMvc.perform(get("/produtor/relatorios"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+        mockMvc.perform(get("/produtor/relatorios/p6s-sa-b"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login"));
 
@@ -390,20 +426,25 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
         mockMvc.perform(get("/produtor/relatorios/p6s-sa-a").with(user(sellerPrincipal)))
                 .andExpect(status().isForbidden());
 
-        // 3. Isolamento cruzado entre produtores -> HTTP 404 sem vazar dados alheios
+        // 3. Isolamento cruzado e IDs inexistentes -> HTTP 404 sem vazar dados alheios
         mockMvc.perform(get("/produtor/relatorios/p6s-sa-b").with(user(producerA)))
                 .andExpect(status().isNotFound());
+        mockMvc.perform(get("/produtor/relatorios/nao-existe").with(user(producerA)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/vendedor/relatorios/nao-existe").with(user(sellerPrincipal)))
+                .andExpect(status().isNotFound());
         String producerAFilteredByBProduct = mockMvc.perform(get("/produtor/relatorios")
-                        .param("produto", "p6-sem-metrica")
+                        .param("produto", "p6-sigiloso")
                         .with(user(producerA)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         assertFalse(producerAFilteredByBProduct.contains("Estancia Sigilosa P6"));
-        assertFalse(producerAFilteredByBProduct.contains("Concentrado Sem Metrica 30"));
+        assertFalse(producerAFilteredByBProduct.contains("Produto Exclusivo Sigiloso 30"));
 
-        // 4. Sem consentimento LGPD: vendedor recebe 404 no detalhe e não vê B na lista nem filtrando pelo ID de B
+        // 4. Sem consentimento LGPD: vendedor recebe 404 no detalhe e não vê B na lista (nem filtrando ?produtor= ou
+        // ?produto=)
         mockMvc.perform(get("/vendedor/relatorios/p6s-sa-b").with(user(sellerPrincipal)))
                 .andExpect(status().isNotFound());
         String sellerBeforeGrant = mockMvc.perform(get("/vendedor/relatorios")
@@ -415,6 +456,15 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
                 .getContentAsString(StandardCharsets.UTF_8);
         assertFalse(sellerBeforeGrant.contains("Estancia Sigilosa P6"));
         assertFalse(sellerBeforeGrant.contains("p6s-sa-b"));
+        String sellerBeforeGrantByProduct = mockMvc.perform(get("/vendedor/relatorios")
+                        .param("produto", "p6-sigiloso")
+                        .with(user(sellerPrincipal)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertFalse(sellerBeforeGrantByProduct.contains("Estancia Sigilosa P6"));
+        assertFalse(sellerBeforeGrantByProduct.contains("Produto Exclusivo Sigiloso 30"));
 
         // 5. Produtor B concede LGPD -> vendedor enxerga relatório e detalhe
         consentEventRepository.saveAndFlush(new LgpdConsentEventEntity(
@@ -452,7 +502,148 @@ class ConsumptionHistoryReportIntegrationTest extends AbstractPostgresIntegratio
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         assertTrue(producerBAfterRevoke.contains("Oculto para o vendedor"));
-        assertTrue(producerBAfterRevoke.contains("Concentrado Sem Metrica 30"));
+        assertTrue(producerBAfterRevoke.contains("Produto Exclusivo Sigiloso 30"));
+    }
+
+    @Test
+    void enforcesMobilePaginationLimitPartialComparabilityDisclosureInsufficientDataAndHerdTransfers()
+            throws Exception {
+        LocalDate oct01 = LocalDate.of(2026, 10, 1);
+        PackagingUnit sack30 = PackagingUnit.sack(30);
+
+        AuthenticatedUser producerP =
+                createProducerWithUser("p6p-prod", "Fazenda Paginada P6", "p6p-u", "p6p-user", true);
+
+        // 1. Conta com 13 conferências físicas, sobrescrita do cliente vigente apenas nos últimos períodos (L2-01 +
+        // L3-05)
+        saveStockAccount("p6p-sa-long", "p6p-prod", "p6-racao-ctrl", "p6p-cocho-long");
+        saveStockAccount("p6p-sa-dest", "p6p-prod", "p6-sal-adlib", "p6p-cocho-dest");
+        saveStockAccount("p6p-sa-insuf", "p6p-prod", "p6-sem-metrica", "p6p-cocho-insuf");
+
+        StockKey keyLong = new StockKey("p6p-prod", "p6-racao-ctrl", "p6p-cocho-long");
+        StockKey keyDest = new StockKey("p6p-prod", "p6-sal-adlib", "p6p-cocho-dest");
+        StockKey keyInsuf = new StockKey("p6p-prod", "p6-sem-metrica", "p6p-cocho-insuf");
+
+        writeService.recordHerdEvent(
+                "p6p-prod",
+                new HerdEvent.LotDeclared(
+                        "p6p-h-long",
+                        oct01,
+                        "p6p-lote-1",
+                        keyLong,
+                        10,
+                        Mass.ofKilograms(300L),
+                        Mass.ZERO,
+                        EventAuthor.PRODUCER));
+        writeService.recordHerdEvent(
+                "p6p-prod",
+                new HerdEvent.LotDeclared(
+                        "p6p-h-dest",
+                        oct01,
+                        "p6p-lote-2",
+                        keyDest,
+                        2,
+                        Mass.ofKilograms(300L),
+                        Mass.ZERO,
+                        EventAuthor.PRODUCER));
+        // Transferência de 5 cabeças em oct15 sem dupla contagem
+        writeService.recordHerdEvent(
+                "p6p-prod",
+                new HerdEvent.AnimalsTransferred(
+                        "p6p-h-trf", oct01.plusDays(14L), "p6p-lote-1", "p6p-lote-2", 5, EventAuthor.PRODUCER));
+
+        // Sobrescrita do cliente entra em vigor apenas em oct25 -> comparabilidade parcial no agregado de cliente
+        ConsumptionMetricProfile lateClientOverride = new ConsumptionMetricProfile(
+                "p6p-ov-late",
+                1,
+                oct01.plusDays(24L),
+                EventAuthor.SELLER,
+                MetricSource.CLIENT_OVERRIDE,
+                "Sobrescrita tardia",
+                false,
+                MatterBasis.AS_FED,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(2_000L)),
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(2_000L)))));
+        writeService.saveSellerMetricProfileVersion(
+                lateClientOverride, MetricScopeType.CLIENT_STOCK, "p6-racao-ctrl", "p6p-sa-long");
+
+        writeService.recordSellerStockEvent(
+                "p6p-sa-long",
+                new StockEvent.StockDelivered(
+                        "p6p-d-long", keyLong, oct01, Mass.ofKilograms(1_500L), sack30, EventAuthor.SELLER));
+        long remainingKg = 1_500L;
+        for (int i = 1; i <= 13; i++) {
+            remainingKg -= 20L;
+            writeService.recordProducerStockEvent(
+                    "p6p-prod",
+                    "p6p-sa-long",
+                    new StockEvent.PhysicalInventoryCheck(
+                            "p6p-c-" + i,
+                            keyLong,
+                            oct01.plusDays(i * 2L),
+                            Mass.ofKilograms(remainingKg),
+                            EventAuthor.PRODUCER));
+        }
+
+        // 2. Conta apenas com PurchaseOrdered (INSUFFICIENT_DATA)
+        writeService.recordSellerStockEvent(
+                "p6p-sa-insuf",
+                new StockEvent.PurchaseOrdered(
+                        "p6p-po-1",
+                        keyInsuf,
+                        oct01,
+                        oct01.plusDays(5L),
+                        Mass.ofKilograms(120L),
+                        sack30,
+                        EventAuthor.SELLER));
+
+        // Filtro INCOMPLETOS no produtor e na lista do vendedor exibe INSUFFICIENT_DATA
+        String producerIncompleteHtml = mockMvc.perform(get("/produtor/relatorios")
+                        .param("situacao", "INCOMPLETOS")
+                        .with(user(producerP)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(producerIncompleteHtml.contains("p6p-cocho-insuf"));
+        assertTrue(producerIncompleteHtml.contains("Dados insuficientes para comparação"));
+        assertFalse(producerIncompleteHtml.contains("p6p-cocho-long"));
+
+        // Lista exibe base comparável quando há cobertura parcial do cliente (L2-01)
+        String producerListHtml = mockMvc.perform(get("/produtor/relatorios").with(user(producerP)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(producerListHtml.contains("Medido comparável:"));
+        assertTrue(producerListHtml.contains("Comparável em"));
+
+        // Detalhe mobile padrão exibe somente 10 períodos mais recentes de 13 e respeita < 32 KB (L3-05)
+        String mobileDefaultHtml = mockMvc.perform(
+                        get("/produtor/relatorios/p6p-sa-long").with(user(producerP)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(mobileDefaultHtml.getBytes(StandardCharsets.UTF_8).length < MAX_MOBILE_PAYLOAD_BYTES);
+        assertTrue(mobileDefaultHtml.contains("Exibindo os 10 períodos mais recentes de 13"));
+        assertTrue(mobileDefaultHtml.contains("Medido nos mesmos períodos:"));
+        assertTrue(mobileDefaultHtml.contains("Período 13:"));
+        assertFalse(mobileDefaultHtml.contains("Período 1:"));
+
+        // ?completo=true exibe todo o histórico de períodos
+        String sellerCompleteHtml = mockMvc.perform(get("/vendedor/relatorios/p6p-sa-long")
+                        .param("completo", "true")
+                        .with(user(sellerPrincipal)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(sellerCompleteHtml.contains("Período 1:"));
+        assertTrue(sellerCompleteHtml.contains("Período 13:"));
     }
 
     private AuthenticatedUser createProducerWithUser(
