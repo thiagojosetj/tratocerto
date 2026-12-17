@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="metricEditor(postAction, submitLabel, metricForm, matterBases, formulaTypes)">
+    <form th:action="${postAction}" method="post" th:object="${metricForm}">
+        <div class="form-row">
+            <div>
+                <label for="effectiveDate">Data de vigência</label>
+                <input id="effectiveDate" type="date" name="effectiveDate" th:value="*{effectiveDate}" required>
+            </div>
+            <div>
+                <label for="matterBasis">Base de matéria</label>
+                <select id="matterBasis" name="matterBasis" required>
+                    <option th:each="mb : ${matterBases}"
+                            th:value="${mb.name()}"
+                            th:text="${mb.labelPtBr()}"
+                            th:selected="${metricForm.matterBasis == mb}">Base</option>
+                </select>
+            </div>
+            <div>
+                <label for="adLibitum">Regime de consumo</label>
+                <select id="adLibitum" name="adLibitum">
+                    <option value="false" th:selected="${!metricForm.adLibitum}">Controlado (valor exato)</option>
+                    <option value="true" th:selected="${metricForm.adLibitum}">Consumo livre / ad libitum (faixa mín–máx)</option>
+                </select>
+            </div>
+            <div>
+                <label for="defaultGmdKgRaw">GMD padrão (kg/dia)</label>
+                <input id="defaultGmdKgRaw" type="text" name="defaultGmdKgRaw" th:value="*{defaultGmdKgRaw}" placeholder="0,8" required>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div>
+                <label for="ruleDescription">Descrição da regra (visível na projeção)</label>
+                <input id="ruleDescription" type="text" name="ruleDescription" maxlength="240"
+                       th:value="*{ruleDescription}" placeholder="Ex.: Curva da loja por faixa de peso" required>
+            </div>
+            <div>
+                <label for="bracketCount">Quantidade de faixas de peso ativas</label>
+                <select id="bracketCount" name="bracketCount">
+                    <option th:each="n : ${#numbers.sequence(1, metricForm.brackets.size())}"
+                            th:value="${n}"
+                            th:text="${n == 1 ? '1 faixa (0 kg em diante)' : n + ' faixas contíguas'}"
+                            th:selected="${metricForm.bracketCount == n}">1</option>
+                </select>
+            </div>
+        </div>
+
+        <p class="muted">
+            Para regras proporcionais ao peso vivo (<code>% PV/dia</code>), informe o percentual (ex.: <code>1,00</code> para 1% PV/dia ou <code>0,015</code> para sal mineral).
+            Para dose fixa por cabeça, informe gramas inteiros por cabeça/dia (ex.: <code>120</code>).
+            No regime controlado, o campo máximo pode ficar em branco ou igual ao mínimo; a última faixa ativa pode ficar sem peso máximo (aberta).
+        </p>
+
+        <fieldset th:each="b, stat : *{brackets}" style="border:1px solid #d7ddd1;border-radius:4px;margin-top:0.75rem;padding:0.75rem;">
+            <legend th:text="'Faixa ' + ${stat.index + 1}">Faixa</legend>
+            <div class="form-row">
+                <div>
+                    <label th:for="'minW-' + ${stat.index}">Peso mínimo inclusivo (kg)</label>
+                    <input th:id="'minW-' + ${stat.index}" type="text"
+                           th:name="'brackets[' + ${stat.index} + '].minWeightKgRaw'"
+                           th:value="${b.minWeightKgRaw}" placeholder="0">
+                </div>
+                <div>
+                    <label th:for="'maxW-' + ${stat.index}">Peso máximo exclusivo (kg, vazio = aberto)</label>
+                    <input th:id="'maxW-' + ${stat.index}" type="text"
+                           th:name="'brackets[' + ${stat.index} + '].maxWeightKgRaw'"
+                           th:value="${b.maxWeightKgRaw}" placeholder="Ex.: 250 ou vazio">
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label th:for="'wfType-' + ${stat.index}">Águas — fórmula</label>
+                    <select th:id="'wfType-' + ${stat.index}"
+                            th:name="'brackets[' + ${stat.index} + '].watersFormulaType'">
+                        <option th:each="ft : ${formulaTypes}"
+                                th:value="${ft.name()}"
+                                th:text="${ft.name() == 'PROPORTIONAL_TO_WEIGHT' ? '% PV/dia (proporcional ao peso)' : 'g/cab/dia (dose fixa)'}"
+                                th:selected="${b.watersFormulaType == ft}">Fórmula</option>
+                    </select>
+                </div>
+                <div>
+                    <label th:for="'wMin-' + ${stat.index}">Águas — mínimo (ou exato)</label>
+                    <input th:id="'wMin-' + ${stat.index}" type="text"
+                           th:name="'brackets[' + ${stat.index} + '].watersMinRaw'"
+                           th:value="${b.watersMinRaw}" placeholder="Ex.: 1,00 ou 120">
+                </div>
+                <div>
+                    <label th:for="'wMax-' + ${stat.index}">Águas — máximo (ad libitum)</label>
+                    <input th:id="'wMax-' + ${stat.index}" type="text"
+                           th:name="'brackets[' + ${stat.index} + '].watersMaxRaw'"
+                           th:value="${b.watersMaxRaw}" placeholder="Opcional se controlado">
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label th:for="'dfType-' + ${stat.index}">Seca — fórmula</label>
+                    <select th:id="'dfType-' + ${stat.index}"
+                            th:name="'brackets[' + ${stat.index} + '].dryFormulaType'">
+                        <option th:each="ft : ${formulaTypes}"
+                                th:value="${ft.name()}"
+                                th:text="${ft.name() == 'PROPORTIONAL_TO_WEIGHT' ? '% PV/dia (proporcional ao peso)' : 'g/cab/dia (dose fixa)'}"
+                                th:selected="${b.dryFormulaType == ft}">Fórmula</option>
+                    </select>
+                </div>
+                <div>
+                    <label th:for="'dMin-' + ${stat.index}">Seca — mínimo (ou exato)</label>
+                    <input th:id="'dMin-' + ${stat.index}" type="text"
+                           th:name="'brackets[' + ${stat.index} + '].dryMinRaw'"
+                           th:value="${b.dryMinRaw}" placeholder="Ex.: 1,00 ou 120">
+                </div>
+                <div>
+                    <label th:for="'dMax-' + ${stat.index}">Seca — máximo (ad libitum)</label>
+                    <input th:id="'dMax-' + ${stat.index}" type="text"
+                           th:name="'brackets[' + ${stat.index} + '].dryMaxRaw'"
+                           th:value="${b.dryMaxRaw}" placeholder="Opcional se controlado">
+                </div>
+            </div>
+        </fieldset>
+
+        <button type="submit" th:text="${submitLabel}">Salvar nova versão</button>
+    </form>
+</div>
+</body>
+</html>

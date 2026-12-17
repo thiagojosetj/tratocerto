@@ -49,7 +49,7 @@ Antes de cada entrega relevante ao usuário:
 
 ## 6. Passagem de Bastão entre Chats (`docs/ESTADO.md`)
 
-- Sugerir a troca de chat antes de o contexto degradar. Quando o usuário pedir ao Codex que abra o novo chat, siga a regra de criação a pedido em [AGENTS.md](AGENTS.md), confirme o vínculo ao projeto do TratoCerto e use o prompt de [docs/PROMPT_COORDENADOR.md](docs/PROMPT_COORDENADOR.md).
+- Quando uma passagem for útil e houver trabalho autorizado e executável, siga a regra de criação de chat sucessor em [AGENTS.md](AGENTS.md#conclusão-e-continuidade-entre-chats). Adapte o [prompt de retomada](docs/PROMPT_COORDENADOR.md) ao próximo passo concreto.
 - Ao criar ou retomar um chat do TratoCerto, aplique a regra de seção personalizada em [AGENTS.md](AGENTS.md#conclusão-e-continuidade-entre-chats). Confirme o vínculo e a seção na listagem antes de concluir a passagem de bastão.
 - `docs/ESTADO.md` deve estar atualizado e commitado em todo ponto de parada, relatando apenas fatos verificados no passado:
   - Branch atual, o que está commitado e o que está pendente no working tree.

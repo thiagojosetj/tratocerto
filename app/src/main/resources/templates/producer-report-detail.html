@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Detalhe do Relatório (Produtor)</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/producer-layout :: header('reports')}"></header>
+
+<main id="conteudo-principal" tabindex="-1" class="container">
+    <div th:replace="~{fragments/producer-layout :: flashes}"></div>
+
+    <section class="card">
+        <p><a class="back-link" th:href="@{/produtor/relatorios}">← Voltar para Meus Relatórios</a></p>
+        <h1>Histórico Comparativo — Meu Estoque</h1>
+        <p>
+            <strong th:text="${detail.productName()}">Produto</strong>
+            (<span th:text="${detail.troughId()}">cocho</span>)
+            | Embalagem: <span th:text="${detail.packagingLabel()}">saco</span>
+        </p>
+        <p>
+            <span class="badge"
+                  th:classappend="' badge-report-' + ${report.status().name()}"
+                  th:text="${report.status().labelPtBr()}">Situação</span>
+            <span class="muted">
+                | Referência: <strong th:text="${report.asOfDate()}"></strong>
+                | Seca: <span th:text="${detail.drySeasonStart()}"></span> · Águas: <span th:text="${detail.watersSeasonStart()}"></span>
+            </span>
+        </p>
+        <p class="muted" th:if="${detail.sellerVisibilityGranted() != null}">
+            Privacidade LGPD:
+            <strong th:text="${detail.sellerVisibilityGranted()} ? 'Visível para o vendedor' : 'Oculto para o vendedor'">Status</strong>
+        </p>
+        <div class="action-row">
+            <a class="btn btn-secondary btn-block" th:href="@{/produtor/estoques/{id}(id=${detail.stockAccountId()})}">Abrir meu estoque e conferência</a>
+        </div>
+    </section>
+
+    <div th:replace="~{fragments/report-sections :: detailBody(${detail}, ${report}, false)}"></div>
+</main>
+</body>
+</html>

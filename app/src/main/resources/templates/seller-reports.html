@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Relatório Comparativo de Consumo</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/seller-layout :: header('reports')}"></header>
+
+<main id="conteudo-principal" tabindex="-1" class="container">
+    <div th:replace="~{fragments/seller-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Relatório Histórico Comparativo — Vendedor</h1>
+        <p class="muted">
+            Referência: <strong th:text="${center.asOfDate()}"></strong> (America/Sao_Paulo).
+            Compara <strong>consumo projetado</strong> (métricas da loja/padrão), <strong>consumo declarado</strong>
+            (sobrescrita no cliente) e <strong>consumo real medido</strong> por conferência física para clientes com
+            consentimento LGPD vigente. Produtos <em>ad libitum</em> exibem sempre faixa (mín–máx).
+        </p>
+
+        <form class="report-filter-form" th:action="@{/vendedor/relatorios}" method="get">
+            <div class="form-row">
+                <div>
+                    <label for="rep-producer">Cliente (LGPD ativo)</label>
+                    <select id="rep-producer" name="produtor">
+                        <option value="">Todos os clientes consentidos</option>
+                        <option th:each="opt : ${center.producerOptions()}"
+                                th:value="${opt.id()}"
+                                th:selected="${opt.id() == center.selectedProducerId()}"
+                                th:text="${opt.label()}">Cliente</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="rep-product">Produto</label>
+                    <select id="rep-product" name="produto">
+                        <option value="">Todos os produtos</option>
+                        <option th:each="opt : ${center.productOptions()}"
+                                th:value="${opt.id()}"
+                                th:selected="${opt.id() == center.selectedProductId()}"
+                                th:text="${opt.label()}">Produto</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="rep-status">Situação</label>
+                    <select id="rep-status" name="situacao">
+                        <option value="TODOS" th:selected="${center.activeStatusFilter() == 'TODOS'}">Todas as situações</option>
+                        <option value="MEDIDOS" th:selected="${center.activeStatusFilter() == 'MEDIDOS'}">Com medição física</option>
+                        <option value="INCONSISTENCIAS" th:selected="${center.activeStatusFilter() == 'INCONSISTENCIAS'}">Inconsistência pendente</option>
+                        <option value="EM_ABERTO" th:selected="${center.activeStatusFilter() == 'EM_ABERTO'}">Somente em aberto</option>
+                        <option value="INCOMPLETOS" th:selected="${center.activeStatusFilter() == 'INCOMPLETOS'}">Dados insuficientes</option>
+                    </select>
+                </div>
+            </div>
+            <div class="report-filter-actions">
+                <button type="submit">Aplicar filtros</button>
+                <a class="btn btn-secondary" th:href="@{/vendedor/relatorios}">Limpar filtros</a>
+            </div>
+        </form>
+    </section>
+
+    <section th:replace="~{fragments/report-sections :: summaryCards(${center.measuredCount()}, ${center.inconsistencyCount()}, ${center.openOnlyCount()}, ${center.insufficientCount()})}"></section>
+
+    <section class="card">
+        <h2>Comparação por Cliente e Produto (<span th:text="${#lists.size(center.reports())}">0</span> de <span th:text="${center.totalConsentedAccounts()}">0</span>)</h2>
+        <p class="muted" th:if="${#lists.isEmpty(center.reports())}">
+            Nenhum estoque consentido encontrado para os filtros informados.
+        </p>
+        <div class="table-scroll" th:if="${!#lists.isEmpty(center.reports())}">
+            <table>
+                <thead>
+                <tr>
+                    <th scope="col">Cliente / Produto</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">Projetado (Loja / Padrão)</th>
+                    <th scope="col">Declarado (Cliente)</th>
+                    <th scope="col">Real Medido</th>
+                    <th scope="col">Ações</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="item : ${center.reports()}" th:with="r=${item.report()}">
+                    <td>
+                        <strong th:text="${item.producerOperationalLabel()}">Cliente</strong>
+                        <div><span th:text="${item.productName()}">Produto</span> (<span th:text="${item.troughId()}">cocho</span>)</div>
+                        <div class="muted" th:text="${item.packagingLabel()}">Embalagem</div>
+                    </td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="' badge-report-' + ${r.status().name()}"
+                              th:text="${r.status().labelPtBr()}">Situação</span>
+                        <div class="muted" th:text="${r.summaryNotePtBr()}">Resumo</div>
+                    </td>
+                    <td>
+                        <div th:text="${r.storeAggregate().formatProjectedTotalPtBr()}">Projeção</div>
+                        <div class="muted" th:text="${r.storeAggregate().formatProjectedPerHeadPtBr()}">—</div>
+                        <div class="muted" th:text="${r.storeAggregate().formatSourceSummaryPtBr()}">Origem</div>
+                        <div class="muted"
+                             th:if="${r.storeAggregate().comparableMeasuredPeriods() > 0 and r.storeAggregate().comparableMeasuredPeriods() < r.storeAggregate().totalMeasuredPeriods()}"
+                             th:text="${r.storeAggregate().notePtBr()} + ' Medido comparável: ' + ${r.storeAggregate().formatComparableMeasuredTotalPtBr()}">Base comparável</div>
+                        <div th:if="${r.storeAggregate().variance().isPresent()}">
+                            <span class="badge"
+                                  th:classappend="' badge-variance-' + ${r.storeAggregate().variance().get().status().name()}"
+                                  th:text="${r.storeAggregate().variance().get().summaryPtBr()}">Desvio</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div th:text="${r.clientDeclaredAggregate().formatProjectedTotalPtBr()}">Declarado</div>
+                        <div class="muted" th:text="${r.clientDeclaredAggregate().formatProjectedPerHeadPtBr()}">—</div>
+                        <div class="muted" th:text="${r.clientDeclaredAggregate().formatSourceSummaryPtBr()}">Origem</div>
+                        <div class="muted"
+                             th:if="${r.clientDeclaredAggregate().comparableMeasuredPeriods() > 0 and r.clientDeclaredAggregate().comparableMeasuredPeriods() < r.clientDeclaredAggregate().totalMeasuredPeriods()}"
+                             th:text="${r.clientDeclaredAggregate().notePtBr()} + ' Medido comparável: ' + ${r.clientDeclaredAggregate().formatComparableMeasuredTotalPtBr()}">Base comparável</div>
+                        <div th:if="${r.clientDeclaredAggregate().variance().isPresent()}">
+                            <span class="badge"
+                                  th:classappend="' badge-variance-' + ${r.clientDeclaredAggregate().variance().get().status().name()}"
+                                  th:text="${r.clientDeclaredAggregate().variance().get().summaryPtBr()}">Desvio</span>
+                        </div>
+                    </td>
+                    <td>
+                        <strong th:text="${r.formatTotalMeasuredPtBr()}">Medido</strong>
+                        <div class="muted" th:text="${r.formatOverallMeasuredPerHeadPtBr()}">—</div>
+                        <div class="muted" th:text="${r.measuredPeriodsCount()} + ' período(s) medido(s)'">0</div>
+                        <div class="muted" th:if="${r.lastPhysicalCheckDate().isPresent()}"
+                             th:text="'Última conf.: ' + ${r.lastPhysicalCheckDate().get()}">Data</div>
+                    </td>
+                    <td>
+                        <a class="btn btn-secondary"
+                           th:href="@{/vendedor/relatorios/{id}(id=${item.stockAccountId()})}">Detalhar períodos</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+</body>
+</html>

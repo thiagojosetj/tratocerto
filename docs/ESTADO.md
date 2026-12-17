@@ -4,57 +4,60 @@
 
 ## 1. Branch e Git
 
-- **Branch atual:** `fase-2/persistencia` (ramificada de `fase-1/dominio-matematico` `1f43fe7`).
-- **Estado do repositório:** Entrega completa da Fase 2 (migração Flyway `V2`, entidades JPA `Persistable`, repositórios parametrizados, camada Spring Security + ADR-011, consentimento LGPD append-only e revogável, isolamento HTTP 404 em acesso cruzado, revisão adversarial em `docs/revisoes/fase-2.md` e correções) versionada nesta branch após execução final do portão canônico.
-- **Remoto / Push / PR:** Nenhum remoto configurado; nada enviado para `main` nem PR aberto.
+- **Branch atual:** `fase-7/endurecimento` (ramificada de `fase-6/historico-relatorio` `1d43afa`, acumulando as entregas enquanto os PRs #1–#4 para `main` aguardam revisão/decisão de merge).
+- **Remoto GitHub (`origin`):** `git@github.com:thiagojosetj/tratocerto.git` (`https://github.com/thiagojosetj/tratocerto`, repositório público).
+- **Fluxo Git autorizado pelo usuário em 2026-12-04:** Commits e push contínuo em branches de fase/feature com abertura de PR para `main` a cada entrega (sem push direto em `main` e sem merge automático sem autorização explícita).
+- **Alterações locais pré-existentes preservadas no working tree:** `AGENTS.md`, `COORDENACAO.md`, `docs/PROMPT_COORDENADOR.md` e `CLAUDE.md` (não incluídas nos commits da Fase 7).
+- **Estado do repositório:** Todas as 8 fases planejadas no `docs/ROADMAP.md` (Fases 0 a 7) foram concluídas e validadas pelo portão verde completo, com a Fase 7 pronta para push em `origin/fase-7/endurecimento` e abertura do PR #5 para `main`.
 
 ## 2. Último Portão Verde Executado
 
-Comando executado: `.\gradlew.bat clean check pitest bootJar` — **código de saída 0** (`BUILD SUCCESSFUL`).
+Comando executado após a última alteração de código e testes: `.\gradlew.bat clean check pitest bootJar` — **código de saída 0** (`BUILD SUCCESSFUL`).
 
 | Verificação | Resultado Verificado |
 |---|---|
-| `domain` — Testes unitários (`BusinessTimeTest`, `ConsumptionMetricProfileTest`, `HerdTimelineTest`, `MassAndPackagingTest`, `PhysicalCheckReconcilerTest`, `PreconditionsTest`, `SeasonCalendarTest`, `StockProjectionEngineTest`) | **37 testes**, 0 falhas, 0 erros, 0 ignorados |
+| `domain` — Testes unitários (`BusinessTimeTest` [3], `ConsumptionHistoryReportEngineTest` [9], `ConsumptionMetricProfileTest` [4], `HerdTimelineTest` [5], `InAppAlertEvaluatorTest` [5], `MassAndPackagingTest` [4], `PhysicalCheckReconcilerTest` [6], `PreconditionsTest` [4], `SeasonCalendarTest` [3], `StockProjectionEngineTest` [8]) | **51 testes**, 0 falhas, 0 erros, 0 ignorados |
 | `domain` — Pureza (`checkDomainPurity`) | **Passou** (0 dependências externas em `compileClasspath`, `runtimeClasspath`, `annotationProcessor` e `testAnnotationProcessor`; apenas JUnit 5/opentest4j/apiguardian em teste) |
-| `app` — Integração PostgreSQL real via Testcontainers (`PostgresMigrationIntegrationTest` [4], `PersistenceRoundTripIntegrationTest` [1], `SecurityIsolationAndLgpdIntegrationTest` [2]; `postgres:17-alpine`) | **7 testes**, 0 falhas, 0 erros, 0 ignorados |
+| `app` — Unitário (`DecimalInputParserTest` [4]) + Integração PostgreSQL real via Testcontainers (`AccessibilityAndHardeningIntegrationTest` [1], `BackupAndRestoreIntegrationTest` [1], `ConsumptionHistoryReportIntegrationTest` [3], `InAppAlertsIntegrationTest` [3], `PersistenceRoundTripIntegrationTest` [1], `PostgresMigrationIntegrationTest` [4], `ProducerPortalIntegrationTest` [2], `SecurityIsolationAndLgpdIntegrationTest` [3], `SellerPortalIntegrationTest` [2]; `postgres:17-alpine`) | **24 testes**, 0 falhas, 0 erros, 0 ignorados |
 | Spotless + Checkstyle (`main` e `test` em `:domain` e `:app`) | **0 erros e 0 avisos** |
-| PITest (`:domain:pitest`, mutadores `STRONGER`) | **497 mutações geradas, 474 mortas (95%)**, 23 sobreviventes, **0 sem cobertura**, *test strength* **95%**, cobertura de linha **99%** (990/1005), piso mínimo configurado (`mutationThreshold`) mantido em **95%** |
-| Empacotamento (`:app:bootJar`) | **Gerado** (`app/build/libs/app-0.1.0-SNAPSHOT.jar`, 63.743.307 bytes) |
+| PITest (`:domain:pitest`, mutadores `STRONGER`) | **951 mutações geradas, 902 mortas (95%)**, **0 sem cobertura**, *test strength* **95%**, cobertura de linha **99%** (1957/1976), piso mínimo (`mutationThreshold`) mantido em **95%** |
+| Empacotamento (`:app:bootJar`) | **Gerado** (`app/build/libs/app-0.1.0-SNAPSHOT.jar`, 63.986.862 bytes) |
 
 ## 3. O que Está Pronto e Provado
 
 - **Fase 0** concluída em `fase-0/fundacao` (`369ce77`, `docs/revisoes/fase-0.md`).
-- **Fase 1 (Domínio Matemático Puro)** concluída em `fase-1/dominio-matematico` (`1f43fe7`, `docs/revisoes/fase-1.md`), com refinamento na Fase 2 em `StockProjectionEngine` garantindo precedência `effectiveDate -> MetricSource.precedence() -> version -> profileId` na mesma data de vigência e base completa também em `EXCEEDS_HORIZON`.
-- **Fase 2 (Persistência, Segurança e LGPD)** concluída em `com.tratocerto.app` (`docs/ROADMAP.md`, `docs/DECISIONS.md` ADR-011):
-  - **Flyway `V2__core_persistence_schema.sql`** validado contra `postgres:17-alpine` com `spring.jpa.hibernate.ddl-auto=validate` e `spring.jpa.open-in-view=false`: `producers`, `app_users`, `products`, `stock_accounts` (com validação de datas sazonais válidas), `stock_events`, `herd_events` (com FK composta impedindo referência cruzada entre produtores), `consumption_metric_profiles` (com binding estrito entre `scope_type`, `author` e `metric_source`), `consumption_metric_brackets` e `lgpd_consent_events`.
-  - **Imutabilidade append-only garantida em banco e JPA:** triggers `BEFORE UPDATE OR DELETE` (`FOR EACH ROW`) e `BEFORE TRUNCATE` (`FOR EACH STATEMENT`) nas 5 tabelas append-only + `Persistable<String>` nas entidades com `@Id` atribuído rejeitando qualquer duplicata silenciosa.
-  - **Orquestração e escrita segura (`com.tratocerto.app.service`):** `StockProjectionApplicationService` delega 100% do cálculo ao `domain` (incluindo pré-carregamento em lote na fila do vendedor e consulta única `findConsentedById`); `StockWriteService` separa fluxos de vendedor e produtor, serializa alterações concorrentes via locks pessimistas e valida `HerdTimeline.stateOn(...)` antes de gravar eventos de rebanho; `LgpdConsentService` registra concessões/revogações append-only sob lock do produtor com formatação em `America/Sao_Paulo`.
-  - **Segurança Spring Security e Isolamento HTTP 404 (`com.tratocerto.app.security`, `com.tratocerto.app.web`):** sessões *stateful* com `BCryptPasswordEncoder`, CSRF ativo, separação entre `ROLE_SELLER` (`/vendedor/**`) e `ROLE_PRODUCER` (`/produtor/**`), `GlobalExceptionHandler` + `error-404.html` / `error.html` sem Whitelabel nem PII, e zero segredos versionados.
-  - **Provas de integração em PostgreSQL real:** migrações `V1`/`V2`, rejeição de `UPDATE`/`DELETE`/`TRUNCATE` nas 5 tabelas append-only, round-trip exato com `domain` (`CLIENT_OVERRIDE`, `MEASURED_CHECK`, `adLibitum`, transferência entre lotes sem dupla contagem, inconsistência visível), rejeição de `eventId` duplicado e `HerdTimeline` inválida, login/logout/`enabled=false`, CSRF, escape XSS e **HTTP 404** tanto em acesso cruzado entre produtores quanto na ausência/revogação de consentimento LGPD.
-- Revisão adversarial da Fase 2 (3 lentes + cético: 25 itens avaliados, todos os Crítico/Alto/Médio sobreviventes corrigidos) registrada em `docs/revisoes/fase-2.md`.
+- **Fase 1 (Domínio Matemático Puro)** concluída em `fase-1/dominio-matematico` (`1f43fe7`, `docs/revisoes/fase-1.md`).
+- **Fase 2 (Persistência, Segurança e LGPD)** concluída em `fase-2/persistencia` (`f7df8bc` / `4770767`, `docs/revisoes/fase-2.md`).
+- **Fase 3 (A Tela do Vendedor)** concluída em `fase-3/tela-vendedor` (`7674885`, PR #1 aberto, `docs/revisoes/fase-3.md`).
+- **Fase 4 (A Visão do Produtor)** concluída em `fase-4/visao-produtor` (`2055b61`, PR #2 aberto, `docs/revisoes/fase-4.md`).
+- **Fase 5 (Avisos Internos no Aplicativo)** concluída em `fase-5/avisos-internos` (`ae7e2aa`, PR #3 aberto, `docs/revisoes/fase-5.md`).
+- **Fase 6 (Histórico e Relatório Comparativo)** concluída em `fase-6/historico-relatorio` (`1d43afa`, PR #4 aberto, `docs/revisoes/fase-6.md`).
+- **Fase 7 (Endurecimento)** concluída em `fase-7/endurecimento` (`docs/ROADMAP.md`, `docs/revisoes/fase-7.md`):
+  - **Backup e restauração testados na prática (`TRATO-3`, `docs/BACKUP_RESTORE.md`):**
+    - Scripts portáveis para VPS Linux Docker e host (`scripts/backup-postgres.sh`, `scripts/restore-postgres.sh`) com geração/validação obrigatória de SHA-256, `pg_restore --list`, travas explícitas contra sobrescrita de banco não vazio (`0` objetos de usuário/tabelas) e checagem rígida das **12 triggers `append-only`** e histórico Flyway.
+    - **Ensaio 1 (Docker CLI real):** containers efêmeros `postgres:17-alpine` com massa 100% sintética comprovando backup, recusa sem `.sha256`, restauração em base descartável, recusa de segunda execução em base não vazia, bloqueio de `TRUNCATE TABLE stock_events` por `reject_append_only_mutation()` e preservação integral da origem.
+    - **Ensaio 2 (`BackupAndRestoreIntegrationTest`):** executa `pg_dump` do container gerenciado pelo Spring, verifica SHA-256 dentro de container `postgres:17-alpine` descartável independente, executa `pg_restore --exit-on-error --single-transaction --no-owner --no-privileges`, valida `Flyway.validate()`, confere todas as **12 tabelas** + valores sintéticos + histórico `GRANTED`/`REVOKED`, comprova rejeição `"append-only"` em `UPDATE`/`DELETE`/`TRUNCATE` nas **6 tabelas append-only** e confirma preservação da origem.
+  - **Revisão completa de LGPD e segurança (`docs/LGPD_REVISAO.md`):**
+    - Encerramento definitivo do achado residual `F2-18` via `ActiveUserSessionEnforcementFilter` + `AppUserRepository.existsByIdAndEnabledTrue` (posicionado após `HeaderWriterFilter` em `SecurityConfig`), invalidando imediatamente sessões ativas de contas `PRODUCER` e `SELLER` desabilitadas (`enabled = false`) tanto em `GET` quanto em `POST` com redirecionamento para `/login?disabled`.
+    - Cabeçalhos defensivos (`Content-Security-Policy` com `script-src 'none'` e `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `nosniff`, `DENY`, `Cache-Control: no-store`) e propriedades de sessão/cookie em `application.properties` (`http-only`, `same-site=lax`, `timeout=30m`, `TRATOCERTO_COOKIE_SECURE` e `TRATOCERTO_FORWARD_HEADERS_STRATEGY:none`), provados em `SecurityIsolationAndLgpdIntegrationTest` (incluindo HTTP `405`).
+  - **Revisão completa de acessibilidade WCAG 2.1 AA (`docs/ACESSIBILIDADE_REVISAO.md`):**
+    - Bordas de controles (`<input>`, `<select>` e `.filter-pill`) ajustadas para `#6f7c68` (`4,41:1` sobre `#ffffff`, WCAG SC 1.4.11), foco `:focus-visible` de alto contraste, *skip links* para `#conteudo-principal` fora do `<header>`, `aria-current` em navegação e filtros, `scope="col"` em **todos** os `<th>`, `aria-label` em campos inline, páginas de erro estilizadas (`error.html`, `error-404.html`), zero `<script>` e payload mobile `< 32 KB` validados em `AccessibilityAndHardeningIntegrationTest`.
+  - **Revisão adversarial (3 lentes + cético):** registrada em `docs/revisoes/fase-7.md` (22 grupos consolidados: 0 Críticos, 0 Altos, todos os 6 Médios sobreviventes e 10 de 11 Baixos corrigidos; `F7-08` documentado como risco residual aceito de baixa severidade).
 
-## 4. Em Andamento Agora
+## 4. Acompanhamento no Jira (`TRATO` / `TRATO-1`)
 
-- Nenhum trabalho de código em andamento; Fase 2 concluída.
+- **`TRATO-2`** (`Testes`, High): acompanha a revisão e decisão de integração dos PRs cumulativos abertos (#1–#4 e #5 da Fase 7; merge aguarda autorização explícita do usuário).
+- **`TRATO-4`** (`Testes`, Medium): Fase 6 concluída com PR #4 aberto e evidências registradas.
+- **`TRATO-3`** (`Em andamento` -> pronto para `Testes`, Low): **Fase 7 — Endurecimento** concluída na branch `fase-7/endurecimento` aguardando envio do PR #5 e atualização final no cartão.
 
 ## 5. Próximos Passos e Pontos em Aberto
 
-- **Próximo passo autorizado pelo Roadmap:** **Fase 3 — A tela do vendedor** (`docs/ROADMAP.md`):
-  - Evoluir `ROLE_SELLER` em Thymeleaf SSR leve (`SellerStockController` e formulários SSR com CSRF) consumindo os serviços da Fase 2:
-    - Fila operacional de reposição ordenada por urgência e data (`sellerReorderQueue`).
-    - Telas/formulários de lançamento de compra vs entrega (`recordSellerStockEvent`), declaração/eventos de rebanho pelo vendedor (`recordHerdEvent`), conferência física e configuração/edição de métricas de consumo por peso (`saveSellerMetricProfileVersion`: aceitar padrões de referência, customizar por faixa na loja e sobrescrever por cliente/lote com proveniência visível).
-    - Fluxo explícito de resolução para `UNRESOLVED_INCONSISTENCY`.
-- **Calibrações futuras não bloqueantes (`docs/PRODUCT_SPEC.md` §7):** valores numéricos típicos de prazo de entrega da loja e folga de segurança (a alinhar com o parceiro do usuário) e catálogo inicial de produtos na Fase 3.
-- **Pendência fora do escopo inicial:** canais externos de aviso (WhatsApp/SMS/e-mail) exigem ADR aprovado pelo usuário antes de implementação.
-- **Melhorias de endurecimento planejadas para Fases posteriores (`docs/revisoes/fase-2.md`):** invalidação ativa de sessões quando `app_users.enabled` mudar para `false` (`F2-18`, Fase 7) e evolução de versão única por perfil na UI do vendedor (`F2-19`, Fase 3).
+- **Conclusão do roadmap inicial:** todas as fases planejadas (Fases 0–7) estão implementadas e validadas localmente.
+- **Decisão pendente com o usuário (não executar sem autorização):** revisão, aprovação e merge dos PRs abertos (#1, #2, #3, #4 e #5) para `main` (observando que são cumulativos na ordem de fases até `fase-7/endurecimento`).
+- **Calibrações futuras fora do escopo automático (`docs/PRODUCT_SPEC.md` §7):** catálogo inicial de produtos da loja, prazos padrão de entrega e folga de segurança (requer definição do usuário/parceiro antes de eventual seed sem segredos).
+- **Pendências fora do escopo inicial (exigem ADR aprovado):** canais externos de aviso (WhatsApp/SMS/e-mail) e eventual provisão/publicação real em VPS Linux Docker (ADR-010).
 
 ## 6. Decisões da Conversa Incorporadas
 
 - Nome definitivo **`TratoCerto`** (ADR-007), *single-store* com isolamento HTTP 404, entrada dupla vendedor/produtor com papéis e consentimento LGPD revogável (ADR-009 e ADR-011), exibição exata de embalagens (ADR-008), VPS Linux Docker alvo (ADR-010), adendos datados em ADR-004 (piso PITest em **95%**) e ADR-006 (sobrescrita no cliente e precedência temporal).
-- **Preferência explícita de continuidade:** quando o usuário pedir ao Codex um chat para o TratoCerto, crie-o dentro do projeto correspondente à pasta deste checkout e confirme o vínculo conforme [AGENTS.md](../AGENTS.md). Ao sugerir a troca, ofereça a opção clicável quando disponível e mantenha o prompt pronto para copiar.
-
-## 7. Validação da continuidade no Codex em 2026-12-04
-
-A regra de encaminhamento foi revisada nos quatro Markdown de continuidade. `git diff --check` e a checagem dos links locais passaram. A consulta ao Codex retornou a pasta agregadora, mas não o cadastro individual da pasta `Cocho`. Até haver um cadastro inequívoco, ofereça o prompt para abertura dentro do projeto correto.
-
-O coordenador executou `.\gradlew.bat clean check pitest bootJar` com código 0 e 44 testes (37 de domínio e 7 do app, sem falhas, erros ou casos ignorados). PITest gerou 497 mutações, com 472 eliminadas, 2 com timeout, 23 sobreviventes e nenhuma sem cobertura. O resumo de 474/497 inclui os timeouts. A alteração foi documental.
+- Repositório público `thiagojosetj/tratocerto` no GitHub com push contínuo em branches de fase e abertura de PRs para `main`.
