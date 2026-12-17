@@ -1,0 +1,369 @@
+package com.tratocerto.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.tratocerto.app.persistence.AlertAcknowledgementEntity;
+import com.tratocerto.app.persistence.AlertAcknowledgementRepository;
+import com.tratocerto.app.persistence.AppUserEntity;
+import com.tratocerto.app.persistence.AppUserRepository;
+import com.tratocerto.app.persistence.LgpdConsentEventEntity;
+import com.tratocerto.app.persistence.LgpdConsentEventRepository;
+import com.tratocerto.app.persistence.LgpdConsentStatus;
+import com.tratocerto.app.persistence.MetricScopeType;
+import com.tratocerto.app.persistence.ProducerEntity;
+import com.tratocerto.app.persistence.ProducerRepository;
+import com.tratocerto.app.persistence.ProductEntity;
+import com.tratocerto.app.persistence.ProductRepository;
+import com.tratocerto.app.persistence.StockAccountEntity;
+import com.tratocerto.app.persistence.StockAccountRepository;
+import com.tratocerto.app.persistence.UserRole;
+import com.tratocerto.app.service.StockWriteService;
+import com.tratocerto.domain.BusinessTime;
+import com.tratocerto.domain.ConsumptionMetricProfile;
+import com.tratocerto.domain.EventAuthor;
+import com.tratocerto.domain.HerdEvent;
+import com.tratocerto.domain.InAppAlertCategory;
+import com.tratocerto.domain.Mass;
+import com.tratocerto.domain.PackagingUnit;
+import com.tratocerto.domain.ReferenceConsumptionDefaults;
+import com.tratocerto.domain.StockEvent;
+import com.tratocerto.domain.StockKey;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.testcontainers.containers.Container.ExecResult;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
+
+/**
+ * Ensaio automatizado da Fase 7 (TRATO-3): gera backup real via pg_dump a partir do banco de
+ * origem com massa sintética e restaura em um container PostgreSQL descartável separado via
+ * pg_restore, validando integridade, Flyway, triggers append-only e preservação da origem.
+ */
+@SpringBootTest
+class BackupAndRestoreIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    private static final List<String> ALL_TABLES = List.of(
+            "flyway_schema_history",
+            "foundation_heartbeat",
+            "producers",
+            "app_users",
+            "products",
+            "stock_accounts",
+            "stock_events",
+            "herd_events",
+            "consumption_metric_profiles",
+            "consumption_metric_brackets",
+            "lgpd_consent_events",
+            "alert_acknowledgements");
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ProducerRepository producerRepository;
+
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private StockAccountRepository stockAccountRepository;
+
+    @Autowired
+    private LgpdConsentEventRepository consentEventRepository;
+
+    @Autowired
+    private AlertAcknowledgementRepository alertAcknowledgementRepository;
+
+    @Autowired
+    private StockWriteService writeService;
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void backsUpSyntheticDatabaseAndRestoresIntoDisposablePostgresPreservingOrigin() throws Exception {
+        seedSyntheticDatasetOnce();
+
+        Map<String, Long> originCountsBefore = captureOriginTableCounts();
+        assertTrue(originCountsBefore.get("producers") >= 1L);
+        assertTrue(originCountsBefore.get("stock_events") >= 2L);
+        assertTrue(originCountsBefore.get("herd_events") >= 1L);
+        assertTrue(originCountsBefore.get("consumption_metric_profiles") >= 1L);
+        assertTrue(originCountsBefore.get("consumption_metric_brackets") >= 1L);
+        assertTrue(originCountsBefore.get("lgpd_consent_events") >= 1L);
+        assertTrue(originCountsBefore.get("alert_acknowledgements") >= 1L);
+
+        String uniqueSuffix = UUID.randomUUID().toString();
+        String originContainerDumpPath = "/tmp/tratocerto-origin-" + uniqueSuffix + ".dump";
+        Path hostDumpPath = tempDir.resolve("tratocerto-synthetic.dump");
+
+        try {
+            ExecResult dumpResult = POSTGRES.execInContainer(
+                    "env",
+                    "PGPASSWORD=" + POSTGRES.getPassword(),
+                    "pg_dump",
+                    "-U",
+                    POSTGRES.getUsername(),
+                    "-d",
+                    POSTGRES.getDatabaseName(),
+                    "--format=custom",
+                    "--no-owner",
+                    "--no-privileges",
+                    "-f",
+                    originContainerDumpPath);
+            assertEquals(0, dumpResult.getExitCode(), dumpResult.getStderr());
+
+            POSTGRES.copyFileFromContainer(originContainerDumpPath, hostDumpPath.toString());
+        } finally {
+            POSTGRES.execInContainer("rm", "-f", originContainerDumpPath);
+        }
+
+        byte[] dumpBytes = Files.readAllBytes(hostDumpPath);
+        assertTrue(dumpBytes.length > 0);
+        String sha256 =
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(dumpBytes));
+        assertEquals(64, sha256.length());
+
+        try (PostgreSQLContainer disposableTarget = new PostgreSQLContainer("postgres:17-alpine")) {
+            disposableTarget.start();
+            String targetDumpPath = "/tmp/tratocerto-restore.dump";
+            disposableTarget.copyFileToContainer(MountableFile.forHostPath(hostDumpPath), targetDumpPath);
+
+            ExecResult listResult = disposableTarget.execInContainer("pg_restore", "--list", targetDumpPath);
+            assertEquals(0, listResult.getExitCode(), listResult.getStderr());
+            assertTrue(listResult.getStdout().contains("stock_events"));
+            assertTrue(listResult.getStdout().contains("lgpd_consent_events"));
+
+            ExecResult restoreResult = disposableTarget.execInContainer(
+                    "env",
+                    "PGPASSWORD=" + disposableTarget.getPassword(),
+                    "pg_restore",
+                    "-U",
+                    disposableTarget.getUsername(),
+                    "-d",
+                    disposableTarget.getDatabaseName(),
+                    "--exit-on-error",
+                    "--single-transaction",
+                    "--no-owner",
+                    "--no-privileges",
+                    targetDumpPath);
+            assertEquals(0, restoreResult.getExitCode(), restoreResult.getStderr());
+
+            Flyway.configure()
+                    .dataSource(
+                            disposableTarget.getJdbcUrl(),
+                            disposableTarget.getUsername(),
+                            disposableTarget.getPassword())
+                    .locations("classpath:db/migration")
+                    .load()
+                    .validate();
+
+            try (Connection conn = DriverManager.getConnection(
+                    disposableTarget.getJdbcUrl(), disposableTarget.getUsername(), disposableTarget.getPassword())) {
+                for (String table : ALL_TABLES) {
+                    long restoredCount = querySingleLong(conn, "SELECT COUNT(*) FROM " + table);
+                    assertEquals(
+                            originCountsBefore.get(table),
+                            restoredCount,
+                            "Contagem divergente na tabela restaurada: " + table);
+                }
+
+                assertEquals(
+                        3L, querySingleLong(conn, "SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE"));
+                assertEquals(
+                        12L,
+                        querySingleLong(
+                                conn,
+                                "SELECT COUNT(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                                        + "WHERE NOT t.tgisinternal AND c.relname IN ("
+                                        + "'stock_events','herd_events','consumption_metric_profiles',"
+                                        + "'consumption_metric_brackets','lgpd_consent_events',"
+                                        + "'alert_acknowledgements')"));
+
+                assertRestoredSyntheticValues(conn);
+                assertAppendOnlyTriggersStillRejectMutations(conn);
+            }
+        }
+
+        // Ambiente de origem permanece intacto após o ensaio completo no banco descartável
+        Map<String, Long> originCountsAfter = captureOriginTableCounts();
+        assertEquals(originCountsBefore, originCountsAfter);
+    }
+
+    private void seedSyntheticDatasetOnce() {
+        if (producerRepository.existsById("bkp-prod-1")) {
+            return;
+        }
+        LocalDate nov01 = LocalDate.of(2026, 11, 1);
+        LocalDate nov05 = LocalDate.of(2026, 11, 5);
+        Instant now = nov05.atTime(10, 0).atZone(BusinessTime.ZONE_ID).toInstant();
+        PackagingUnit sack30 = PackagingUnit.sack(30);
+
+        producerRepository.saveAndFlush(new ProducerEntity("bkp-prod-1", "Fazenda Ensaio Backup", now));
+        appUserRepository.saveAndFlush(new AppUserEntity(
+                "bkp-u-prod",
+                "bkp-produtor",
+                passwordEncoder.encode("senha-sintetica-prod"),
+                UserRole.PRODUCER,
+                "bkp-prod-1",
+                true,
+                now));
+        appUserRepository.saveAndFlush(new AppUserEntity(
+                "bkp-u-disabled",
+                "bkp-produtor-inativo",
+                passwordEncoder.encode("senha-sintetica-inativo"),
+                UserRole.PRODUCER,
+                "bkp-prod-1",
+                false,
+                now));
+        appUserRepository.saveAndFlush(new AppUserEntity(
+                "bkp-u-seller",
+                "bkp-vendedor",
+                passwordEncoder.encode("senha-sintetica-vendedor"),
+                UserRole.SELLER,
+                null,
+                true,
+                now));
+
+        productRepository.saveAndFlush(new ProductEntity(
+                "bkp-product", "Suplemento Ensaio", sack30.label(), sack30.type(), sack30.unitGrams(), now));
+        stockAccountRepository.saveAndFlush(new StockAccountEntity(
+                "bkp-sa-1", "bkp-prod-1", "bkp-product", "cocho-ensaio", 5, 2, 5, 1, 10, 1, now));
+
+        ConsumptionMetricProfile metric =
+                ReferenceConsumptionDefaults.fixedCorePerHead("bkp-prof-1", nov01, EventAuthor.SELLER, 1_500L);
+        writeService.saveSellerMetricProfileVersion(metric, MetricScopeType.STORE_PRODUCT, "bkp-product", null);
+
+        StockKey key = new StockKey("bkp-prod-1", "bkp-product", "cocho-ensaio");
+        writeService.recordSellerStockEvent(
+                "bkp-sa-1",
+                new StockEvent.StockDelivered(
+                        "bkp-ev-del", key, nov01, Mass.ofKilograms(600L), sack30, EventAuthor.SELLER));
+        writeService.recordProducerStockEvent(
+                "bkp-prod-1",
+                "bkp-sa-1",
+                new StockEvent.PhysicalInventoryCheck(
+                        "bkp-ev-chk", key, nov05, Mass.ofKilograms(540L), EventAuthor.PRODUCER));
+        writeService.recordHerdEvent(
+                "bkp-prod-1",
+                new HerdEvent.LotDeclared(
+                        "bkp-he-1",
+                        nov01,
+                        "lote-ensaio",
+                        key,
+                        20,
+                        Mass.ofKilograms(320L),
+                        Mass.ofGrams(800L),
+                        EventAuthor.PRODUCER));
+
+        consentEventRepository.saveAndFlush(new LgpdConsentEventEntity(
+                "bkp-prod-1", LgpdConsentStatus.GRANTED, EventAuthor.PRODUCER, "Consentimento sintético", now));
+        alertAcknowledgementRepository.saveAndFlush(new AlertAcknowledgementEntity(
+                "bkp-sa-1",
+                UserRole.SELLER,
+                "bkp-u-seller",
+                InAppAlertCategory.REORDER_POINT_REACHED,
+                "BKP-FP-01",
+                nov05,
+                "Ciência sintética de ensaio",
+                now));
+    }
+
+    private Map<String, Long> captureOriginTableCounts() {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String table : ALL_TABLES) {
+            Long value = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
+            counts.put(table, value == null ? 0L : value);
+        }
+        return counts;
+    }
+
+    private static long querySingleLong(Connection conn, String sql) throws SQLException {
+        try (Statement stmt = conn.createStatement();
+                ResultSet rs = stmt.executeQuery(sql)) {
+            assertTrue(rs.next());
+            return rs.getLong(1);
+        }
+    }
+
+    private static void assertRestoredSyntheticValues(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT operational_label FROM producers WHERE id = ?")) {
+            ps.setString(1, "bkp-prod-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("Fazenda Ensaio Backup", rs.getString(1));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement("SELECT mass_grams FROM stock_events WHERE event_id = ?")) {
+            ps.setString(1, "bkp-ev-chk");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(540_000L, rs.getLong(1));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement("SELECT enabled FROM app_users WHERE id = ?")) {
+            ps.setString(1, "bkp-u-disabled");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(false, rs.getBoolean(1));
+            }
+        }
+        try (PreparedStatement ps =
+                conn.prepareStatement("SELECT status FROM lgpd_consent_events WHERE producer_id = ?")) {
+            ps.setString(1, "bkp-prod-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("GRANTED", rs.getString(1));
+            }
+        }
+    }
+
+    private static void assertAppendOnlyTriggersStillRejectMutations(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            assertThrows(
+                    SQLException.class,
+                    () -> stmt.executeUpdate("UPDATE stock_events SET mass_grams = 1 WHERE event_id = 'bkp-ev-chk'"));
+            assertThrows(
+                    SQLException.class,
+                    () -> stmt.executeUpdate("DELETE FROM stock_events WHERE event_id = 'bkp-ev-chk'"));
+            assertThrows(SQLException.class, () -> stmt.execute("TRUNCATE TABLE stock_events"));
+            assertThrows(
+                    SQLException.class,
+                    () -> stmt.executeUpdate(
+                            "UPDATE lgpd_consent_events SET status = 'REVOKED' WHERE producer_id = 'bkp-prod-1'"));
+            assertThrows(
+                    SQLException.class,
+                    () -> stmt.executeUpdate("DELETE FROM lgpd_consent_events WHERE producer_id = 'bkp-prod-1'"));
+            assertThrows(SQLException.class, () -> stmt.execute("TRUNCATE TABLE lgpd_consent_events"));
+        }
+    }
+}
