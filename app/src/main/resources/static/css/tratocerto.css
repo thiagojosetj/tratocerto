@@ -172,6 +172,45 @@ body {
     color: var(--text);
 }
 
+.badge-report-UNRESOLVED_INCONSISTENCY,
+.badge-variance-ABOVE_PROJECTED {
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.badge-report-COMPLETE_MEASURED_HISTORY,
+.badge-variance-WITHIN_EXPECTED {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.badge-report-OPEN_PROJECTION_ONLY,
+.badge-variance-BELOW_PROJECTED {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.badge-report-INSUFFICIENT_DATA {
+    background: var(--info-bg);
+    color: var(--info);
+}
+
+.report-filter-form .btn {
+    margin-top: 0;
+}
+
+.report-filter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    margin-top: 0.75rem;
+}
+
+.report-filter-actions .btn {
+    margin-top: 0;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;

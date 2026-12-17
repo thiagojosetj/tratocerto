@@ -100,6 +100,11 @@
             <strong th:text="${detail.sellerVisibilityGranted()} ? 'Visível para o vendedor' : 'Oculto para o vendedor'">Status</strong>
             — <a th:href="@{/produtor/consentimento}">Gerenciar consentimento LGPD</a>
         </p>
+        <div class="action-row">
+            <a class="btn btn-secondary btn-block" th:href="@{/produtor/relatorios/{id}(id=${view.stockAccountId()})}">
+                Ver histórico comparativo (Projetado × Declarado × Medido)
+            </a>
+        </div>
     </section>
 
     <section th:replace="~{fragments/alert-card :: detailBanner(${detail.activeAlert()}, false, ${view.stockAccountId()})}"></section>

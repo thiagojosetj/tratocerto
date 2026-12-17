@@ -1,6 +1,5 @@
 package com.tratocerto.app.service;
 
-import com.tratocerto.app.persistence.ConsumptionMetricBracketEntity;
 import com.tratocerto.app.persistence.ConsumptionMetricBracketRepository;
 import com.tratocerto.app.persistence.ConsumptionMetricProfileEntity;
 import com.tratocerto.app.persistence.ConsumptionMetricProfileRepository;
@@ -256,10 +255,11 @@ public class SellerOperationsService {
         List<ConsumptionMetricProfileEntity> entities =
                 metricProfileRepository.findByScopeTypeAndProductIdOrderByEffectiveDateDescVersionDescIdDesc(
                         MetricScopeType.STORE_PRODUCT, productId);
-        List<ConsumptionMetricProfile> hydrated = hydrateProfiles(entities);
+        List<ConsumptionMetricProfile> hydrated =
+                MetricHistorySupport.hydrateProfiles(entities, metricBracketRepository);
         ConsumptionMetricProfile active = selectEffectiveProfileOn(hydrated, today);
         ConsumptionMetricProfile latest = hydrated.isEmpty() ? null : hydrated.get(0);
-        List<SellerMetricHistoryItem> history = toHistoryItems(entities, hydrated, today);
+        List<SellerMetricHistoryItem> history = MetricHistorySupport.toHistoryItems(entities, hydrated, today);
         return new SellerProductMetricsView(
                 product.getId(), product.getName(), product.getPackagingLabel(), today, active, latest, history);
     }
@@ -278,17 +278,20 @@ public class SellerOperationsService {
         List<ConsumptionMetricProfileEntity> storeEntities =
                 metricProfileRepository.findByScopeTypeAndProductIdOrderByEffectiveDateDescVersionDescIdDesc(
                         MetricScopeType.STORE_PRODUCT, account.getProductId());
-        ConsumptionMetricProfile activeStore = selectEffectiveProfileOn(hydrateProfiles(storeEntities), today);
+        ConsumptionMetricProfile activeStore = selectEffectiveProfileOn(
+                MetricHistorySupport.hydrateProfiles(storeEntities, metricBracketRepository), today);
 
         List<ConsumptionMetricProfileEntity> clientEntities =
                 metricProfileRepository.findByScopeTypeAndStockAccountIdOrderByEffectiveDateDescVersionDescIdDesc(
                         MetricScopeType.CLIENT_STOCK, stockAccountId);
-        List<ConsumptionMetricProfile> hydratedClient = hydrateProfiles(clientEntities);
+        List<ConsumptionMetricProfile> hydratedClient =
+                MetricHistorySupport.hydrateProfiles(clientEntities, metricBracketRepository);
         ConsumptionMetricProfile latestClientOverride = hydratedClient.stream()
                 .filter(p -> p.source() == MetricSource.CLIENT_OVERRIDE)
                 .findFirst()
                 .orElse(null);
-        List<SellerMetricHistoryItem> clientHistory = toHistoryItems(clientEntities, hydratedClient, today);
+        List<SellerMetricHistoryItem> clientHistory =
+                MetricHistorySupport.toHistoryItems(clientEntities, hydratedClient, today);
 
         return new SellerStockMetricsView(
                 projectionView,
@@ -767,25 +770,6 @@ public class SellerOperationsService {
         return grams;
     }
 
-    private List<ConsumptionMetricProfile> hydrateProfiles(List<ConsumptionMetricProfileEntity> entities) {
-        if (entities.isEmpty()) {
-            return List.of();
-        }
-        List<Long> rowIds =
-                entities.stream().map(ConsumptionMetricProfileEntity::getId).toList();
-        List<ConsumptionMetricBracketEntity> brackets =
-                metricBracketRepository.findByMetricProfileRowIdInOrderByMetricProfileRowIdAscBracketOrderAsc(rowIds);
-        Map<Long, List<ConsumptionMetricBracketEntity>> byRowId = new HashMap<>(entities.size());
-        for (ConsumptionMetricBracketEntity bracket : brackets) {
-            byRowId.computeIfAbsent(bracket.getMetricProfileRowId(), ignored -> new ArrayList<>())
-                    .add(bracket);
-        }
-        return entities.stream()
-                .map(entity -> DomainPersistenceMapper.toMetricProfile(
-                        entity, byRowId.getOrDefault(entity.getId(), List.of())))
-                .toList();
-    }
-
     private static SellerProductMetricSummary buildProductMetricSummary(
             ProductEntity product, List<ConsumptionMetricProfileEntity> entities, LocalDate today) {
         ConsumptionMetricProfileEntity activeToday = entities.stream()
@@ -837,34 +821,6 @@ public class SellerOperationsService {
                 "Não definida",
                 false,
                 "Nenhuma métrica ou padrão de referência aceito.");
-    }
-
-    private static List<SellerMetricHistoryItem> toHistoryItems(
-            List<ConsumptionMetricProfileEntity> entities, List<ConsumptionMetricProfile> profiles, LocalDate today) {
-        List<SellerMetricHistoryItem> items = new ArrayList<>(profiles.size());
-        for (int i = 0; i < profiles.size(); i++) {
-            ConsumptionMetricProfileEntity entity = entities.get(i);
-            ConsumptionMetricProfile profile = profiles.get(i);
-            List<String> bracketSummaries = profile.brackets().stream()
-                    .map(DecimalInputParser::formatBracketSummaryPtBr)
-                    .toList();
-            items.add(new SellerMetricHistoryItem(
-                    profile.profileId(),
-                    profile.version(),
-                    entity.getScopeType(),
-                    profile.effectiveDate(),
-                    profile.effectiveDate().isAfter(today),
-                    profile.source(),
-                    profile.source().labelPtBr(),
-                    profile.author().labelPtBr(),
-                    profile.matterBasis().labelPtBr(),
-                    profile.adLibitum(),
-                    DecimalInputParser.formatGramsAsKgPtBr(
-                                    profile.defaultDailyWeightGain().grams()) + " kg/dia",
-                    profile.ruleDescription(),
-                    bracketSummaries));
-        }
-        return items;
     }
 
     private static ConsumptionMetricProfile selectEffectiveProfileOn(

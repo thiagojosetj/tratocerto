@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TratoCerto — Meus Relatórios de Consumo</title>
+    <link rel="stylesheet" th:href="@{/css/tratocerto.css}">
+</head>
+<body>
+<header th:replace="~{fragments/producer-layout :: header('reports')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/producer-layout :: flashes}"></div>
+
+    <section class="card">
+        <h1>Histórico Comparativo de Consumo</h1>
+        <p class="muted">
+            <strong th:text="${center.producerOperationalLabel()}">Produtor</strong>
+            | Referência: <span th:text="${center.asOfDate()}"></span> (America/Sao_Paulo).
+        </p>
+        <p class="muted">
+            Veja lado a lado o <strong>consumo projetado</strong> (métrica da loja/padrão), o <strong>consumo declarado</strong>
+            no seu lote e o <strong>consumo real medido</strong> nas conferências físicas. Consumo livre exibe sempre faixa (mín–máx).
+        </p>
+        <form class="report-filter-form" th:action="@{/produtor/relatorios}" method="get">
+            <div class="form-row">
+                <div>
+                    <label for="pr-product">Produto</label>
+                    <select id="pr-product" name="produto">
+                        <option value="">Todos os meus produtos</option>
+                        <option th:each="opt : ${center.productOptions()}"
+                                th:value="${opt.id()}"
+                                th:selected="${opt.id() == center.selectedProductId()}"
+                                th:text="${opt.label()}">Produto</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="pr-status">Situação</label>
+                    <select id="pr-status" name="situacao">
+                        <option value="TODOS" th:selected="${center.activeStatusFilter() == 'TODOS'}">Todas as situações</option>
+                        <option value="MEDIDOS" th:selected="${center.activeStatusFilter() == 'MEDIDOS'}">Com medição física</option>
+                        <option value="INCONSISTENCIAS" th:selected="${center.activeStatusFilter() == 'INCONSISTENCIAS'}">Inconsistência pendente</option>
+                        <option value="EM_ABERTO" th:selected="${center.activeStatusFilter() == 'EM_ABERTO'}">Somente em aberto</option>
+                        <option value="INCOMPLETOS" th:selected="${center.activeStatusFilter() == 'INCOMPLETOS'}">Dados insuficientes</option>
+                    </select>
+                </div>
+            </div>
+            <div class="report-filter-actions">
+                <button type="submit">Filtrar</button>
+                <a class="btn btn-secondary" th:href="@{/produtor/relatorios}">Limpar</a>
+            </div>
+        </form>
+    </section>
+
+    <section th:class="${center.sellerVisibilityGranted()} ? 'consent-banner consent-granted' : 'consent-banner consent-revoked'">
+        <div>
+            <strong>Privacidade LGPD:</strong>
+            <span th:if="${center.sellerVisibilityGranted()}">Visível para o vendedor.</span>
+            <span th:if="${!center.sellerVisibilityGranted()}">Oculto para o vendedor — apenas você acessa este relatório.</span>
+        </div>
+        <a class="btn btn-secondary" th:href="@{/produtor/consentimento}">Gerenciar LGPD</a>
+    </section>
+
+    <section th:replace="~{fragments/report-sections :: summaryCards(${center.measuredCount()}, ${center.inconsistencyCount()}, ${center.openOnlyCount()}, ${center.insufficientCount()})}"></section>
+
+    <section class="card">
+        <h2>Meus Estoques (<span th:text="${#lists.size(center.reports())}">0</span> de <span th:text="${center.totalAccounts()}">0</span>)</h2>
+        <p class="muted" th:if="${#lists.isEmpty(center.reports())}">Nenhum estoque encontrado para os filtros selecionados.</p>
+
+        <article class="stock-card"
+                 th:each="item : ${center.reports()}"
+                 th:with="r=${item.report()}"
+                 th:classappend="${r.hasUnresolvedInconsistency()} ? ' alert-card-inconsistency' : ''">
+            <div class="stock-card-top">
+                <div>
+                    <strong th:text="${item.productName()}">Produto</strong>
+                    (<span th:text="${item.troughId()}">cocho</span>)
+                    <div class="muted" th:text="${item.packagingLabel()}">Embalagem</div>
+                </div>
+                <span class="badge"
+                      th:classappend="' badge-report-' + ${r.status().name()}"
+                      th:text="${r.status().labelPtBr()}">Situação</span>
+            </div>
+            <p class="muted" th:text="${r.summaryNotePtBr()}">Resumo</p>
+            <div class="premise-grid">
+                <div class="premise-item">
+                    <span class="muted">Projetado (Loja / Padrão)</span>
+                    <strong th:text="${r.storeAggregate().formatProjectedTotalPtBr()}">Projeção</strong>
+                    <span class="muted" th:text="${r.storeAggregate().formatSourceSummaryPtBr()}">Origem</span>
+                    <span class="badge"
+                          th:if="${r.storeAggregate().variance().isPresent()}"
+                          th:classappend="' badge-variance-' + ${r.storeAggregate().variance().get().status().name()}"
+                          th:text="${r.storeAggregate().variance().get().summaryPtBr()}">Desvio</span>
+                </div>
+                <div class="premise-item">
+                    <span class="muted">Declarado no Lote</span>
+                    <strong th:text="${r.clientDeclaredAggregate().formatProjectedTotalPtBr()}">Declarado</strong>
+                    <span class="muted" th:text="${r.clientDeclaredAggregate().formatSourceSummaryPtBr()}">Origem</span>
+                    <span class="badge"
+                          th:if="${r.clientDeclaredAggregate().variance().isPresent()}"
+                          th:classappend="' badge-variance-' + ${r.clientDeclaredAggregate().variance().get().status().name()}"
+                          th:text="${r.clientDeclaredAggregate().variance().get().summaryPtBr()}">Desvio</span>
+                </div>
+                <div class="premise-item">
+                    <span class="muted">Real Medido</span>
+                    <strong th:text="${r.formatTotalMeasuredPtBr()}">Medido</strong>
+                    <span class="muted" th:text="${r.formatOverallMeasuredPerHeadPtBr()}">—</span>
+                </div>
+            </div>
+            <div class="action-row">
+                <a class="btn btn-block" th:href="@{/produtor/relatorios/{id}(id=${item.stockAccountId()})}">Ver períodos detalhados</a>
+            </div>
+        </article>
+    </section>
+</main>
+</body>
+</html>

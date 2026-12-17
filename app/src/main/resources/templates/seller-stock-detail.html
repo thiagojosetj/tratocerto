@@ -79,6 +79,9 @@
         </p>
 
         <div>
+            <a class="btn btn-secondary" th:href="@{/vendedor/relatorios/{id}(id=${view.stockAccountId()})}">
+                Histórico comparativo (Projetado × Declarado × Medido)
+            </a>
             <a class="btn btn-secondary" th:href="@{/vendedor/estoques/{id}/metricas(id=${view.stockAccountId()})}">
                 Sobrescrever / ver métrica deste cliente
             </a>
