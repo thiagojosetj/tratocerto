@@ -71,7 +71,7 @@ summary:focus-visible,
     outline-offset: 2px;
 }
 
-.topbar a:focus-visible,
+.topbar a:not(.skip-link):focus-visible,
 .topbar button:focus-visible {
     outline: 3px solid #ffffff;
     outline-offset: 2px;
@@ -499,7 +499,7 @@ summary {
     display: inline-flex;
     align-items: center;
     padding: 0.35rem 0.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid #6f7c68;
     border-radius: 999px;
     background: #ffffff;
     color: var(--text);

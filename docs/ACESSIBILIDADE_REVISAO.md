@@ -8,10 +8,10 @@ Este documento registra a auditoria de acessibilidade (**WCAG 2.1 nível AA**) e
 
 | Categoria | Critério WCAG 2.1 | Achado Identificado na Auditoria | Correção Aplicada |
 |---|---|---|---|
-| **Contraste não textual** | 1.4.11 (Contraste não textual ≥ 3:1) | Bordas de `<input>` e `<select>` usavam `#b8c2b0` sobre `#ffffff` (**1,85:1** — abaixo do mínimo 3:1). | Escurecida para `#6f7c68` sobre `#ffffff` (**4,41:1**, acima do piso 3:1) em `tratocerto.css`. |
-| **Foco visível** | 2.4.7 (Foco visível) | Faltavam regras `:focus-visible` explícitas e de alto contraste (especialmente na `.topbar` verde). | Adicionado `outline: 3px solid var(--info); outline-offset: 2px;` global e `outline: 3px solid #ffffff;` dentro de `.topbar`. |
-| **Salto de bloco** | 2.4.1 (Ignorar blocos) | Layouts públicos, de erro e autenticados não possuíam *skip link* nem destino `#conteudo-principal` focável. | Adicionado `<a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>` e `id="conteudo-principal" tabindex="-1"` nos 18 `<main>`. |
-| **Página/filtro atual** | 1.3.1 / 4.1.2 (Nome, função e valor) | Navegação e pílulas de filtro indicavam estado apenas por classe visual (`.nav-active`, `.filter-pill-active`). | Adicionados `aria-current="page"` nos links de navegação e `aria-current="true"` nos filtros ativos de avisos, além de texto `.sr-only` (`pendentes`) no contador do menu. |
+| **Contraste não textual** | 1.4.11 (Contraste não textual ≥ 3:1) | Bordas de `<input>`, `<select>` (`#b8c2b0` — **1,85:1**) e `.filter-pill` (`#d7ddd1` — **1,39:1**) sobre `#ffffff` estavam abaixo de 3:1. | Escurecidas para `#6f7c68` sobre `#ffffff` (**4,41:1**, acima do piso 3:1) em `tratocerto.css`. |
+| **Foco visível** | 2.4.7 (Foco visível) | Faltavam regras `:focus-visible` explícitas e de alto contraste (especialmente na `.topbar` verde). | Adicionado `outline: 3px solid var(--info); outline-offset: 2px;` global e `outline: 3px solid #ffffff;` dentro de `.topbar a:not(.skip-link)` / `.topbar button`. |
+| **Salto de bloco** | 2.4.1 (Ignorar blocos) | Layouts públicos, de erro e autenticados não possuíam *skip link* nem destino `#conteudo-principal` focável. | Adicionado `<a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>` antes do `<header class="topbar">` e `id="conteudo-principal" tabindex="-1"` nos 18 `<main>`. |
+| **Página/filtro atual** | 1.3.1 / 4.1.2 (Nome, função e valor) | Navegação e pílulas de filtro indicavam estado apenas por classe visual (`.nav-active`, `.filter-pill-active`). | Adicionados `aria-current="page"` nos links de navegação e `aria-current="true"` nos filtros ativos de avisos, além de texto `.sr-only` com singular/plural (`aviso pendente` / `avisos pendentes`) separado por espaço no contador do menu. |
 | **Rótulos em formulários** | 1.3.1 / 3.3.2 / 4.1.2 | Os dois `<input type="text" name="note">` inline de `fragments/alert-card.html` dependiam apenas de `placeholder`. | Adicionado `aria-label="Observação opcional da ciência"` em ambos os campos; demais formulários já possuíam `<label for>` explícito. |
 | **Cabeçalhos de tabela** | 1.3.1 (Informação e relações) | Cabeçalhos `<th>` de todas as tabelas não declaravam `scope="col"`. | Adicionado `scope="col"` em **todos** os `<th>` das páginas e fragmentos. |
 | **Páginas de erro** | 2.4.5 / 3.2.3 / 1.4.4 | `error.html` e `error-404.html` estavam sem stylesheet `tratocerto.css`, cabeçalho e rota de retorno. | Estilizadas com `tratocerto.css`, `<header class="topbar">`, `role="alert"` no erro 400/405 e link `"Voltar para a página inicial"`. |
@@ -33,7 +33,7 @@ Este documento registra a auditoria de acessibilidade (**WCAG 2.1 nível AA**) e
 | Selo / alerta atenção (`--warn` / `--warn-bg`) | `#8a4b00` / `#fff5e5` | **6,30:1** | ≥ 4,5:1 | Aprovado |
 | Selo informativo (`--info` / `--info-bg`) | `#1d4e89` / `#eaf2fb` | **7,43:1** | ≥ 4,5:1 | Aprovado |
 | Selo ok (`--ok` / `--ok-bg`) | `#1e6b3a` / `#e9f6ee` | **5,86:1** | ≥ 4,5:1 | Aprovado |
-| Borda de `<input>` e `<select>` / fundo branco | `#6f7c68` / `#ffffff` | **4,41:1** | ≥ 3,0:1 (SC 1.4.11) | Aprovado |
+| Borda de `<input>`, `<select>` e `.filter-pill` / fundo branco | `#6f7c68` / `#ffffff` | **4,41:1** | ≥ 3,0:1 (SC 1.4.11) | Aprovado |
 
 ---
 

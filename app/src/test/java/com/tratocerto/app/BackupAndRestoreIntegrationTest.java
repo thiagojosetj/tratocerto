@@ -158,10 +158,16 @@ class BackupAndRestoreIntegrationTest extends AbstractPostgresIntegrationTest {
             String targetDumpPath = "/tmp/tratocerto-restore.dump";
             disposableTarget.copyFileToContainer(MountableFile.forHostPath(hostDumpPath), targetDumpPath);
 
+            ExecResult shaResult = disposableTarget.execInContainer("sha256sum", targetDumpPath);
+            assertEquals(0, shaResult.getExitCode(), shaResult.getStderr());
+            assertTrue(shaResult.getStdout().startsWith(sha256), "Digest SHA-256 divergiu dentro do container destino");
+
             ExecResult listResult = disposableTarget.execInContainer("pg_restore", "--list", targetDumpPath);
             assertEquals(0, listResult.getExitCode(), listResult.getStderr());
             assertTrue(listResult.getStdout().contains("stock_events"));
             assertTrue(listResult.getStdout().contains("lgpd_consent_events"));
+            assertTrue(listResult.getStdout().contains("alert_acknowledgements"));
+            assertTrue(listResult.getStdout().contains("flyway_schema_history"));
 
             ExecResult restoreResult = disposableTarget.execInContainer(
                     "env",
@@ -287,6 +293,12 @@ class BackupAndRestoreIntegrationTest extends AbstractPostgresIntegrationTest {
 
         consentEventRepository.saveAndFlush(new LgpdConsentEventEntity(
                 "bkp-prod-1", LgpdConsentStatus.GRANTED, EventAuthor.PRODUCER, "Consentimento sintético", now));
+        consentEventRepository.saveAndFlush(new LgpdConsentEventEntity(
+                "bkp-prod-1",
+                LgpdConsentStatus.REVOKED,
+                EventAuthor.PRODUCER,
+                "Revogação sintética posterior",
+                now.plusSeconds(60)));
         alertAcknowledgementRepository.saveAndFlush(new AlertAcknowledgementEntity(
                 "bkp-sa-1",
                 UserRole.SELLER,
@@ -338,32 +350,113 @@ class BackupAndRestoreIntegrationTest extends AbstractPostgresIntegrationTest {
             }
         }
         try (PreparedStatement ps =
-                conn.prepareStatement("SELECT status FROM lgpd_consent_events WHERE producer_id = ?")) {
+                conn.prepareStatement("SELECT name, packaging_unit_grams FROM products WHERE id = ?")) {
+            ps.setString(1, "bkp-product");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("Suplemento Ensaio", rs.getString(1));
+                assertEquals(30_000L, rs.getLong(2));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement("SELECT trough_id FROM stock_accounts WHERE id = ?")) {
+            ps.setString(1, "bkp-sa-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("cocho-ensaio", rs.getString(1));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT head_count, daily_weight_gain_grams FROM herd_events WHERE event_id = ?")) {
+            ps.setString(1, "bkp-he-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(20, rs.getInt(1));
+                assertEquals(800L, rs.getLong(2));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT version, metric_source FROM consumption_metric_profiles WHERE profile_id = ?")) {
+            ps.setString(1, "bkp-prof-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1));
+                assertEquals("REFERENCE_DEFAULT_ACCEPTED", rs.getString(2));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM consumption_metric_brackets b "
+                + "JOIN consumption_metric_profiles p ON p.id = b.metric_profile_row_id "
+                + "WHERE p.profile_id = ?")) {
+            ps.setString(1, "bkp-prof-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(1L, rs.getLong(1));
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT status FROM lgpd_consent_events WHERE producer_id = ? ORDER BY id DESC")) {
             ps.setString(1, "bkp-prod-1");
             try (ResultSet rs = ps.executeQuery()) {
                 assertTrue(rs.next());
+                assertEquals("REVOKED", rs.getString(1));
+                assertTrue(rs.next());
                 assertEquals("GRANTED", rs.getString(1));
+            }
+        }
+        try (PreparedStatement ps =
+                conn.prepareStatement("SELECT note FROM alert_acknowledgements WHERE stock_account_id = ?")) {
+            ps.setString(1, "bkp-sa-1");
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals("Ciência sintética de ensaio", rs.getString(1));
             }
         }
     }
 
     private static void assertAppendOnlyTriggersStillRejectMutations(Connection conn) throws SQLException {
         try (Statement stmt = conn.createStatement()) {
-            assertThrows(
-                    SQLException.class,
+            assertAppendOnlyRejected(
                     () -> stmt.executeUpdate("UPDATE stock_events SET mass_grams = 1 WHERE event_id = 'bkp-ev-chk'"));
-            assertThrows(
-                    SQLException.class,
+            assertAppendOnlyRejected(
                     () -> stmt.executeUpdate("DELETE FROM stock_events WHERE event_id = 'bkp-ev-chk'"));
-            assertThrows(SQLException.class, () -> stmt.execute("TRUNCATE TABLE stock_events"));
-            assertThrows(
-                    SQLException.class,
-                    () -> stmt.executeUpdate(
-                            "UPDATE lgpd_consent_events SET status = 'REVOKED' WHERE producer_id = 'bkp-prod-1'"));
-            assertThrows(
-                    SQLException.class,
+            assertAppendOnlyRejected(() -> stmt.execute("TRUNCATE TABLE stock_events"));
+
+            assertAppendOnlyRejected(
+                    () -> stmt.executeUpdate("UPDATE herd_events SET head_count = 99 WHERE event_id = 'bkp-he-1'"));
+            assertAppendOnlyRejected(() -> stmt.executeUpdate("DELETE FROM herd_events WHERE event_id = 'bkp-he-1'"));
+            assertAppendOnlyRejected(() -> stmt.execute("TRUNCATE TABLE herd_events"));
+
+            assertAppendOnlyRejected(() -> stmt.executeUpdate(
+                    "UPDATE consumption_metric_profiles SET rule_description = 'x' WHERE profile_id = 'bkp-prof-1'"));
+            assertAppendOnlyRejected(() ->
+                    stmt.executeUpdate("DELETE FROM consumption_metric_profiles WHERE profile_id = 'bkp-prof-1'"));
+            assertAppendOnlyRejected(() -> stmt.execute("TRUNCATE TABLE consumption_metric_profiles CASCADE"));
+
+            assertAppendOnlyRejected(
+                    () -> stmt.executeUpdate("UPDATE consumption_metric_brackets SET waters_min_value = 99"));
+            assertAppendOnlyRejected(() -> stmt.executeUpdate("DELETE FROM consumption_metric_brackets"));
+            assertAppendOnlyRejected(() -> stmt.execute("TRUNCATE TABLE consumption_metric_brackets"));
+
+            assertAppendOnlyRejected(() -> stmt.executeUpdate(
+                    "UPDATE lgpd_consent_events SET status = 'REVOKED' WHERE producer_id = 'bkp-prod-1'"));
+            assertAppendOnlyRejected(
                     () -> stmt.executeUpdate("DELETE FROM lgpd_consent_events WHERE producer_id = 'bkp-prod-1'"));
-            assertThrows(SQLException.class, () -> stmt.execute("TRUNCATE TABLE lgpd_consent_events"));
+            assertAppendOnlyRejected(() -> stmt.execute("TRUNCATE TABLE lgpd_consent_events"));
+
+            assertAppendOnlyRejected(() -> stmt.executeUpdate(
+                    "UPDATE alert_acknowledgements SET note = 'x' WHERE stock_account_id = 'bkp-sa-1'"));
+            assertAppendOnlyRejected(
+                    () -> stmt.executeUpdate("DELETE FROM alert_acknowledgements WHERE stock_account_id = 'bkp-sa-1'"));
+            assertAppendOnlyRejected(() -> stmt.execute("TRUNCATE TABLE alert_acknowledgements"));
         }
+    }
+
+    @FunctionalInterface
+    private interface SqlAction {
+        void run() throws SQLException;
+    }
+
+    private static void assertAppendOnlyRejected(SqlAction action) {
+        SQLException ex = assertThrows(SQLException.class, action::run);
+        assertTrue(ex.getMessage() != null && ex.getMessage().contains("append-only"), ex.getMessage());
     }
 }

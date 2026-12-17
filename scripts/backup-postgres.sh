@@ -2,7 +2,7 @@
 # Backup lógico portátil do PostgreSQL do TratoCerto (formato custom + SHA-256).
 # Uso via container Docker (VPS Linux):
 #   TRATOCERTO_PG_CONTAINER=tratocerto-postgres TRATOCERTO_DB_NAME=tratocerto \
-#   TRATOCERTO_DB_USER=tratocerto TRATOCERTO_BACKUP_DIR=./backups \
+#   TRATOCERTO_DB_USER=tratocerto TRATOCERTO_BACKUP_DIR=/var/backups/tratocerto \
 #   sh scripts/backup-postgres.sh
 #
 # Uso via rede/host local (sem container):
@@ -10,7 +10,7 @@
 #   TRATOCERTO_DB_USER=tratocerto TRATOCERTO_BACKUP_DIR=./backups \
 #   sh scripts/backup-postgres.sh
 #
-# Credenciais: forneça PGPASSWORD no ambiente ou use ~/.pgpass.
+# Credenciais: forneça PGPASSWORD no ambiente ou ~/.pgpass (modo host; em modo container use PGPASSWORD).
 # Nunca grave senhas em arquivos versionados ou argumentos de comando.
 
 set -eu
@@ -24,28 +24,34 @@ PG_CONTAINER="${TRATOCERTO_PG_CONTAINER:-}"
 TIMESTAMP_UTC="$(date -u +%Y%m%dT%H%M%SZ)"
 DUMP_BASENAME="${DB_NAME}-${TIMESTAMP_UTC}.dump"
 DUMP_PATH="${BACKUP_DIR}/${DUMP_BASENAME}"
-TMP_PATH="${DUMP_PATH}.tmp"
 SHA_PATH="${DUMP_PATH}.sha256"
+TMP_PATH="${DUMP_PATH}.$$.tmp"
+SHA_TMP_PATH="${SHA_PATH}.$$.tmp"
+
+if command -v sha256sum >/dev/null 2>&1; then
+    SHA_CMD="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then
+    SHA_CMD="shasum -a 256"
+else
+    echo "ERRO: Nem sha256sum nem shasum estão disponíveis para gerar o checksum." >&2
+    exit 1
+fi
 
 mkdir -p "${BACKUP_DIR}"
-chmod 700 "${BACKUP_DIR}" 2>/dev/null || true
+if ! chmod 700 "${BACKUP_DIR}"; then
+    echo "ERRO: Não foi possível restringir as permissões de '${BACKUP_DIR}' para 0700." >&2
+    exit 1
+fi
+
+if [ -e "${DUMP_PATH}" ] || [ -e "${SHA_PATH}" ]; then
+    echo "ERRO: Já existe backup com o nome '${DUMP_BASENAME}'. Aguarde 1 segundo e tente novamente para evitar sobrescrita." >&2
+    exit 1
+fi
 
 cleanup() {
-    rm -f "${TMP_PATH}"
+    rm -f "${TMP_PATH}" "${SHA_TMP_PATH}"
 }
 trap cleanup EXIT
-
-compute_sha256() {
-    file_path="$1"
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "${file_path}"
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "${file_path}"
-    else
-        echo "ERRO: Nem sha256sum nem shasum estão disponíveis para gerar o checksum." >&2
-        exit 1
-    fi
-}
 
 if [ -n "${PG_CONTAINER}" ]; then
     if ! command -v docker >/dev/null 2>&1; then
@@ -78,11 +84,20 @@ if [ ! -s "${TMP_PATH}" ]; then
     exit 1
 fi
 
+SUM_HEX="$(${SHA_CMD} "${TMP_PATH}" | awk '{print $1}')"
+if [ -z "${SUM_HEX}" ]; then
+    echo "ERRO: Falha ao calcular o checksum SHA-256 do backup." >&2
+    exit 1
+fi
+printf '%s  %s\n' "${SUM_HEX}" "${DUMP_BASENAME}" > "${SHA_TMP_PATH}"
+
+if [ -e "${DUMP_PATH}" ] || [ -e "${SHA_PATH}" ]; then
+    echo "ERRO: Colisão detectada no destino '${DUMP_PATH}'; operação abortada sem sobrescrever." >&2
+    exit 1
+fi
+
 mv "${TMP_PATH}" "${DUMP_PATH}"
-(
-    cd "${BACKUP_DIR}"
-    compute_sha256 "${DUMP_BASENAME}" > "${DUMP_BASENAME}.sha256"
-)
+mv "${SHA_TMP_PATH}" "${SHA_PATH}"
 
 echo "Backup concluído e validado com pg_restore --list."
 echo "Arquivo: ${DUMP_PATH}"

@@ -3,8 +3,10 @@ package com.tratocerto.app;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tratocerto.app.persistence.AppUserEntity;
@@ -35,7 +37,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +61,10 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
     private static final LocalDate AS_OF_DATE = LocalDate.of(2026, 11, 10);
     private static final int PRODUCER_MOBILE_HTML_BUDGET_BYTES = 32_768;
     private static final Pattern TH_PATTERN = Pattern.compile("<th\\b(?![:a-zA-Z])([^>]*)>");
+    private static final Pattern LABEL_FOR_PATTERN = Pattern.compile("<label\\b[^>]*\\bfor=\"([^\"]+)\"");
+    private static final Pattern FORM_CONTROL_PATTERN =
+            Pattern.compile("<(input|select|textarea)\\b([^>]*)>", Pattern.DOTALL);
+    private static final Pattern ATTR_ID_PATTERN = Pattern.compile("\\bid=\"([^\"]+)\"");
 
     @TestConfiguration
     static class FixedClockConfig {
@@ -191,6 +199,30 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
                 false,
                 false);
 
+        String loginErrorHtml = mockMvc.perform(get("/login").param("error", ""))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertAccessiblePage(loginErrorHtml, false, false);
+        assertTrue(loginErrorHtml.contains("role=\"alert\""));
+
+        String loginDisabledHtml = mockMvc.perform(get("/login").param("disabled", ""))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertAccessiblePage(loginDisabledHtml, false, false);
+        assertTrue(loginDisabledHtml.contains("role=\"alert\""));
+
+        String loginLogoutHtml = mockMvc.perform(get("/login").param("logout", ""))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertAccessiblePage(loginLogoutHtml, false, false);
+        assertTrue(loginLogoutHtml.contains("role=\"status\""));
+
         String notFoundHtml = mockMvc.perform(
                         get("/produtor/estoques/inexistente").with(user(producerPrincipal)))
                 .andExpect(status().isNotFound())
@@ -199,6 +231,35 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
                 .getContentAsString();
         assertAccessiblePage(notFoundHtml, false, false);
         assertTrue(notFoundHtml.contains("Voltar para a página inicial"));
+
+        String badRequestErrorHtml = mockMvc.perform(post("/produtor/consentimento")
+                        .with(user(producerPrincipal))
+                        .with(csrf())
+                        .param("status", "INVALID"))
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertAccessiblePage(badRequestErrorHtml, false, false);
+        assertTrue(badRequestErrorHtml.contains("role=\"alert\""));
+        assertTrue(badRequestErrorHtml.contains("Voltar para a página inicial"));
+
+        org.springframework.test.web.servlet.MvcResult flashRedirect = mockMvc.perform(post("/produtor/consentimento")
+                        .with(user(producerPrincipal))
+                        .with(csrf())
+                        .param("status", "GRANTED")
+                        .param("note", "Ensaio flash a11y"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        String consentFlashHtml = mockMvc.perform(get("/produtor/consentimento")
+                        .with(user(producerPrincipal))
+                        .flashAttrs(flashRedirect.getFlashMap()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertAccessiblePage(consentFlashHtml, true, true);
+        assertTrue(consentFlashHtml.contains("role=\"status\""));
 
         for (String route : List.of(
                 "/produtor/estoques",
@@ -238,6 +299,14 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
             assertAccessiblePage(html, true, false);
         }
 
+        String sellerAlertsFiltered = mockMvc.perform(
+                        get("/vendedor/avisos").param("filtro", "REPOSICAO").with(user(sellerPrincipal)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertTrue(sellerAlertsFiltered.contains("aria-current=\"true\""));
+
         for (String route : List.of("/vendedor/estoques/a11y-sa-1", "/vendedor/estoques/a11y-sa-1/metricas")) {
             String html = mockMvc.perform(get(route).with(user(sellerPrincipal)))
                     .andExpect(status().isOk())
@@ -259,11 +328,7 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
         if (requireNavCurrent) {
             assertTrue(html.contains("aria-current=\"page\""), "Navegação ativa deve marcar aria-current=page");
         }
-        if (html.contains("name=\"note\"")) {
-            assertTrue(
-                    html.contains("aria-label=\"Observação opcional da ciência\"") || html.contains("for=\"note\""),
-                    "Campo note deve ter rótulo acessível explícito");
-        }
+        assertAllFormControlsLabeled(html);
 
         Matcher thMatcher = TH_PATTERN.matcher(html);
         while (thMatcher.find()) {
@@ -279,6 +344,29 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
                     "Payload HTML do produtor excedeu 32 KB: " + bytes + " bytes");
         }
         assertEquals(1, countOccurrences(html, "<h1"), "Cada página deve ter exatamente um <h1>");
+    }
+
+    private static void assertAllFormControlsLabeled(String html) {
+        Set<String> labelTargets = new HashSet<>();
+        Matcher labelMatcher = LABEL_FOR_PATTERN.matcher(html);
+        while (labelMatcher.find()) {
+            labelTargets.add(labelMatcher.group(1));
+        }
+
+        Matcher controlMatcher = FORM_CONTROL_PATTERN.matcher(html);
+        while (controlMatcher.find()) {
+            String attrs = controlMatcher.group(2);
+            if (attrs.contains("type=\"hidden\"")) {
+                continue;
+            }
+            boolean hasAria = attrs.contains("aria-label=") || attrs.contains("aria-labelledby=");
+            Matcher idMatcher = ATTR_ID_PATTERN.matcher(attrs);
+            boolean hasLabelFor = idMatcher.find() && labelTargets.contains(idMatcher.group(1));
+            assertTrue(
+                    hasAria || hasLabelFor,
+                    "Controle de formulário sem label explícito ou aria-label: <" + controlMatcher.group(1) + attrs
+                            + ">");
+        }
     }
 
     private static int countOccurrences(String text, String token) {

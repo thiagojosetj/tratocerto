@@ -5,12 +5,13 @@
 #   TRATOCERTO_TARGET_DB_NAME=tratocerto_restore \
 #   TRATOCERTO_TARGET_DB_USER=tratocerto \
 #   TRATOCERTO_RESTORE_TARGET_CONFIRMED=yes \
-#   sh scripts/restore-postgres.sh ./backups/tratocerto-20261217T120000Z.dump
+#   sh scripts/restore-postgres.sh /var/backups/tratocerto/tratocerto-20261217T120000Z.dump
 #
 # Guardas de segurança:
 #   - Exige TRATOCERTO_RESTORE_TARGET_CONFIRMED=yes.
-#   - Exige banco de destino vazio (zero tabelas no schema public) para proteger o ambiente de origem.
-#   - Valida checksum .sha256 (quando presente) e pg_restore --list antes de restaurar.
+#   - Exige arquivo .sha256 válido (salvo opt-in explícito TRATOCERTO_ALLOW_UNSIGNED_DUMP=yes).
+#   - Exige banco de destino vazio (zero tabelas/objetos de usuário) para proteger o ambiente de origem.
+#   - Falha caso faltem triggers append-only (< 12) ou existam migrações Flyway com falha.
 
 set -eu
 
@@ -19,6 +20,8 @@ TARGET_DB="${TRATOCERTO_TARGET_DB_NAME:-}"
 TARGET_USER="${TRATOCERTO_TARGET_DB_USER:-}"
 PG_CONTAINER="${TRATOCERTO_PG_CONTAINER:-}"
 CONFIRMED="${TRATOCERTO_RESTORE_TARGET_CONFIRMED:-}"
+ALLOW_UNSIGNED="${TRATOCERTO_ALLOW_UNSIGNED_DUMP:-no}"
+ALLOW_NO_FLYWAY="${TRATOCERTO_ALLOW_NO_FLYWAY_HISTORY:-no}"
 
 if [ -z "${DUMP_FILE}" ] || [ ! -f "${DUMP_FILE}" ]; then
     echo "ERRO: Informe o caminho válido do arquivo .dump como argumento ou via TRATOCERTO_BACKUP_FILE." >&2
@@ -39,8 +42,12 @@ verify_sha256() {
     dump_path="$1"
     sha_path="${dump_path}.sha256"
     if [ ! -f "${sha_path}" ]; then
-        echo "AVISO: Arquivo ${sha_path} não encontrado; prosseguindo apenas com validação pg_restore --list."
-        return 0
+        if [ "${ALLOW_UNSIGNED}" = "yes" ]; then
+            echo "AVISO: Arquivo ${sha_path} ausente (permitido por TRATOCERTO_ALLOW_UNSIGNED_DUMP=yes)."
+            return 0
+        fi
+        echo "ERRO: Arquivo de checksum obrigatório não encontrado: ${sha_path}. Defina TRATOCERTO_ALLOW_UNSIGNED_DUMP=yes apenas em exceções explícitas." >&2
+        exit 1
     fi
     dump_dir="$(dirname "${dump_path}")"
     if command -v sha256sum >/dev/null 2>&1; then
@@ -84,9 +91,16 @@ else
     pg_restore --list "${DUMP_FILE}" >/dev/null
 fi
 
-EXISTING_TABLES="$(run_psql_query "SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'public';")"
-if [ "${EXISTING_TABLES}" != "0" ]; then
-    echo "ERRO: O banco de destino '${TARGET_DB}' já possui ${EXISTING_TABLES} tabela(s) no schema public. Utilize uma base vazia/descartável para preservar dados existentes." >&2
+EXISTING_OBJECTS="$(run_psql_query "
+SELECT
+    (SELECT COUNT(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema'))
+    + (SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','S','f'))
+    + (SELECT COUNT(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public');
+")"
+if [ "${EXISTING_OBJECTS}" != "0" ]; then
+    echo "ERRO: O banco de destino '${TARGET_DB}' já possui ${EXISTING_OBJECTS} objeto(s) de usuário (tabelas/funções/visões). Utilize uma base vazia/descartável para preservar dados existentes." >&2
     exit 1
 fi
 
@@ -108,14 +122,33 @@ fi
 echo "=== Verificação pós-restauração (${TARGET_DB}) ==="
 HAS_FLYWAY="$(run_psql_query "SELECT CASE WHEN to_regclass('public.flyway_schema_history') IS NULL THEN '0' ELSE '1' END;")"
 if [ "${HAS_FLYWAY}" = "1" ]; then
-    run_psql_query "SELECT 'flyway_ok=' || COUNT(*) FROM flyway_schema_history WHERE success = TRUE;"
+    FLYWAY_OK="$(run_psql_query "SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE;")"
+    FLYWAY_FAILED="$(run_psql_query "SELECT COUNT(*) FROM flyway_schema_history WHERE success = FALSE;")"
+    echo "flyway_ok=${FLYWAY_OK}"
+    echo "flyway_failed=${FLYWAY_FAILED}"
+    if [ "${FLYWAY_OK}" = "0" ] || [ "${FLYWAY_FAILED}" != "0" ]; then
+        echo "ERRO: Histórico Flyway inválido pós-restauração (ok=${FLYWAY_OK}, failed=${FLYWAY_FAILED})." >&2
+        exit 1
+    fi
+elif [ "${ALLOW_NO_FLYWAY}" = "yes" ]; then
+    echo "flyway_schema_history=ABSENT (permitido por TRATOCERTO_ALLOW_NO_FLYWAY_HISTORY=yes)"
 else
-    echo "flyway_schema_history=ABSENT (esquema aplicado sem metadados do Flyway)"
+    echo "ERRO: Tabela flyway_schema_history ausente após restauração. Defina TRATOCERTO_ALLOW_NO_FLYWAY_HISTORY=yes apenas se o dump não foi originado de instância gerenciada pelo Flyway." >&2
+    exit 1
 fi
-run_psql_query "
-SELECT 'triggers_append_only=' || COUNT(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+
+TRIGGER_COUNT="$(run_psql_query "
+SELECT COUNT(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
  WHERE NOT t.tgisinternal
    AND c.relname IN ('stock_events','herd_events','consumption_metric_profiles','consumption_metric_brackets','lgpd_consent_events','alert_acknowledgements');
+")"
+echo "triggers_append_only=${TRIGGER_COUNT}"
+if [ "${TRIGGER_COUNT}" != "12" ]; then
+    echo "ERRO: Esperadas 12 triggers append-only após restauração, encontradas ${TRIGGER_COUNT}." >&2
+    exit 1
+fi
+
+run_psql_query "
 SELECT 'producers=' || COUNT(*) FROM producers;
 SELECT 'app_users=' || COUNT(*) FROM app_users;
 SELECT 'products=' || COUNT(*) FROM products;

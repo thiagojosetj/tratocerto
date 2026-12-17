@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
 <body>
-<header class="topbar" th:fragment="header(activeNav)">
-    <a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>
+<th:block th:fragment="header(activeNav)">
+<a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>
+<header class="topbar">
     <div class="topbar-inner">
         <div class="brand">TratoCerto — Painel do Vendedor</div>
         <nav class="nav-links" aria-label="Navegação do vendedor">
@@ -11,7 +12,7 @@
                th:attr="aria-current=${activeNav == 'queue' ? 'page' : null}">Fila de Reposição</a>
             <a th:href="@{/vendedor/avisos}"
                th:classappend="${activeNav == 'alerts'} ? ' nav-active' : ''"
-               th:attr="aria-current=${activeNav == 'alerts' ? 'page' : null}">Avisos<span class="nav-badge" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount}">0</span><span class="sr-only" th:if="${pendingAlertCount != null and pendingAlertCount > 0}"> pendentes</span></a>
+               th:attr="aria-current=${activeNav == 'alerts' ? 'page' : null}">Avisos <span class="nav-badge" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount}">0</span><span class="sr-only" th:if="${pendingAlertCount != null and pendingAlertCount > 0}" th:text="${pendingAlertCount == 1 ? ' aviso pendente' : ' avisos pendentes'}"></span></a>
             <a th:href="@{/vendedor/relatorios}"
                th:classappend="${activeNav == 'reports'} ? ' nav-active' : ''"
                th:attr="aria-current=${activeNav == 'reports' ? 'page' : null}">Relatórios</a>
@@ -24,6 +25,7 @@
         </nav>
     </div>
 </header>
+</th:block>
 
 <div th:fragment="flashes">
     <div class="flash flash-ok" role="status" th:if="${successMessage != null}" th:text="${successMessage}"></div>

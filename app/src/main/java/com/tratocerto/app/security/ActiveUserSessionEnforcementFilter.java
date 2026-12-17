@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.util.Objects;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -21,6 +23,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public final class ActiveUserSessionEnforcementFilter extends OncePerRequestFilter {
 
+    private static final RequestMatcher CSS_MATCHER =
+            PathPatternRequestMatcher.withDefaults().matcher("/css/**");
+
     private final AppUserRepository appUserRepository;
 
     /** Cria o filtro usando consulta em tempo real ao repositório de contas. */
@@ -30,8 +35,7 @@ public final class ActiveUserSessionEnforcementFilter extends OncePerRequestFilt
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String cssPrefix = request.getContextPath() + "/css/";
-        return request.getRequestURI().startsWith(cssPrefix);
+        return CSS_MATCHER.matches(request);
     }
 
     @Override

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -310,6 +311,17 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
         assertTrue(badRequestBody.contains("Não foi possível concluir a solicitação"));
         assertFalse(badRequestBody.contains("MethodArgumentTypeMismatchException"));
 
+        // Método HTTP não suportado retorna 405 genérico em PT-BR sem stack trace
+        String methodNotAllowedBody = mockMvc.perform(delete("/produtor/consentimento")
+                        .with(user(producerAPrincipal))
+                        .with(csrf()))
+                .andExpect(status().isMethodNotAllowed())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertTrue(methodNotAllowedBody.contains("Não foi possível concluir a solicitação"));
+        assertFalse(methodNotAllowedBody.contains("HttpRequestMethodNotSupportedException"));
+
         // Separação entre áreas de vendedor e produtor + proteção CSRF
         mockMvc.perform(get("/vendedor/fila").with(user(producerAPrincipal))).andExpect(status().isForbidden());
         mockMvc.perform(get("/vendedor/estoques/sec-sa-a").with(user(producerAPrincipal)))
@@ -418,6 +430,22 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
         } else {
             jdbcTemplate.update("UPDATE app_users SET enabled = TRUE WHERE id = ?", "sec-u-revoke-live");
         }
+        if (!appUserRepository.existsById("sec-u-seller-revoke-live")) {
+            appUserRepository.saveAndFlush(new AppUserEntity(
+                    "sec-u-seller-revoke-live",
+                    "vendedor-revogacao-ao-vivo",
+                    passwordEncoder.encode("senha-teste-seller-rev"),
+                    UserRole.SELLER,
+                    null,
+                    true,
+                    now));
+        } else {
+            jdbcTemplate.update("UPDATE app_users SET enabled = TRUE WHERE id = ?", "sec-u-seller-revoke-live");
+        }
+
+        // 0. Rotas públicas também emitem política CSP e cabeçalhos defensivos
+        assertSecurityHeaders(mockMvc.perform(get("/")).andExpect(status().isOk()), false);
+        assertSecurityHeaders(mockMvc.perform(get("/login")).andExpect(status().isOk()), false);
 
         // 1. Login real com usuário ativo abre sessão funcional
         MvcResult loginResult = mockMvc.perform(
@@ -428,27 +456,55 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
         MockHttpSession activeSession =
                 (MockHttpSession) loginResult.getRequest().getSession(false);
 
-        mockMvc.perform(get("/produtor/consentimento").session(activeSession))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Security-Policy", containsString("script-src 'none'")))
-                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")))
-                .andExpect(header().string("Referrer-Policy", "no-referrer"))
-                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(header().string("X-Frame-Options", "DENY"))
-                .andExpect(header().string("Cache-Control", containsString("no-store")));
+        assertSecurityHeaders(
+                mockMvc.perform(get("/produtor/consentimento").session(activeSession))
+                        .andExpect(status().isOk()),
+                true);
 
-        // 2. Desativar conta no banco invalida imediatamente a sessão HTTP já aberta (F2-18)
+        // 2. Desativar conta no banco invalida imediatamente a sessão HTTP já aberta (F2-18) — inclusive no 302
         jdbcTemplate.update("UPDATE app_users SET enabled = FALSE WHERE id = ?", "sec-u-revoke-live");
 
-        mockMvc.perform(get("/produtor/consentimento").session(activeSession))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login?disabled"));
+        assertSecurityHeaders(
+                mockMvc.perform(get("/produtor/consentimento").session(activeSession))
+                        .andExpect(status().is3xxRedirection())
+                        .andExpect(redirectedUrl("/login?disabled")),
+                true);
         assertTrue(activeSession.isInvalid());
 
-        // Nova requisição após invalidação é tratada como não autenticada
-        mockMvc.perform(get("/produtor/estoques/sec-sa-a"))
+        // Reenvio da mesma referência de sessão já invalidada exige nova autenticação
+        mockMvc.perform(get("/produtor/estoques/sec-sa-a").session(activeSession))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login"));
+
+        // 3. Mesmo comportamento para POST com CSRF e para conta SELLER desabilitada ao vivo
+        jdbcTemplate.update("UPDATE app_users SET enabled = TRUE WHERE id = ?", "sec-u-revoke-live");
+        MvcResult postLogin = mockMvc.perform(
+                        formLogin("/login").user("produtor-revogacao-ao-vivo").password("senha-teste-revogacao"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        MockHttpSession postSession = (MockHttpSession) postLogin.getRequest().getSession(false);
+        jdbcTemplate.update("UPDATE app_users SET enabled = FALSE WHERE id = ?", "sec-u-revoke-live");
+        mockMvc.perform(post("/produtor/consentimento")
+                        .session(postSession)
+                        .with(csrf())
+                        .param("status", "GRANTED"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?disabled"));
+        assertTrue(postSession.isInvalid());
+
+        MvcResult sellerLogin = mockMvc.perform(
+                        formLogin("/login").user("vendedor-revogacao-ao-vivo").password("senha-teste-seller-rev"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        MockHttpSession sellerSession =
+                (MockHttpSession) sellerLogin.getRequest().getSession(false);
+        jdbcTemplate.update("UPDATE app_users SET enabled = FALSE WHERE id = ?", "sec-u-seller-revoke-live");
+        assertSecurityHeaders(
+                mockMvc.perform(get("/vendedor/fila").session(sellerSession))
+                        .andExpect(status().is3xxRedirection())
+                        .andExpect(redirectedUrl("/login?disabled")),
+                true);
+        assertTrue(sellerSession.isInvalid());
 
         String disabledLoginHtml = mockMvc.perform(get("/login").param("disabled", ""))
                 .andExpect(status().isOk())
@@ -456,5 +512,21 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
                 .getResponse()
                 .getContentAsString();
         assertTrue(disabledLoginHtml.contains("Acesso desativado"));
+    }
+
+    private static void assertSecurityHeaders(
+            org.springframework.test.web.servlet.ResultActions actions, boolean expectNoStore) throws Exception {
+        actions.andExpect(header().string("Content-Security-Policy", containsString("default-src 'self'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("script-src 'none'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("object-src 'none'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("base-uri 'self'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("form-action 'self'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"));
+        if (expectNoStore) {
+            actions.andExpect(header().string("Cache-Control", containsString("no-store")));
+        }
     }
 }

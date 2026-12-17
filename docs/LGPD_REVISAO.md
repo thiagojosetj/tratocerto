@@ -30,9 +30,9 @@ Conforme o **ADR-011** e implementado em `LgpdConsentService` + controladores `/
 2. **Autonomia exclusiva do titular:** apenas usuário autenticado com `ROLE_PRODUCER` acessa `GET/POST /produtor/consentimento` (`ProducerStockController` escopado por `AuthenticatedUser.requireProducerId()`). Não existe endpoint pelo qual `ROLE_SELLER` conceda ou altere consentimento.
 3. **Efeito imediato da revogação em todas as superfícies do vendedor:**
    - `GET /vendedor/fila` (`StockProjectionApplicationService`): exibe apenas contas de produtores com consentimento vigente `GRANTED`.
-   - `GET /vendedor/avisos` e `POST /vendedor/avisos/{id}/ciente` (`InAppAlertApplicationService`): omite contas sem consentimento e retorna **HTTP 404** ao tentar reconhecer aviso de produtor não consentido.
+   - `GET /vendedor/avisos` e `POST /vendedor/avisos/{id}/ciente` (`InAppAlertService` / `SellerAlertController`): omite contas sem consentimento e retorna **HTTP 404** ao tentar reconhecer aviso de produtor não consentido.
    - `GET /vendedor/relatorios` e `GET /vendedor/relatorios/{id}` (`ConsumptionHistoryApplicationService`): omite contas sem consentimento na listagem e retorna **HTTP 404** no detalhe.
-   - `GET/POST /vendedor/estoques/**` e `/vendedor/estoques/{id}/metricas` (`SellerStockController` / `SellerMetricsController`): retornam **HTTP 404** quando o produtor está sem consentimento vigente.
+   - `GET/POST /vendedor/estoques/**` e `/vendedor/estoques/{id}/metricas` (`SellerStockController`): retornam **HTTP 404** quando o produtor está sem consentimento vigente (`SellerMetricsController` gerencia apenas `/vendedor/metricas/**`, de escopo global da loja).
 4. **Trilha imutável:** concessões e revogações geram novas linhas em `lgpd_consent_events`, exibidas ao produtor com horário explícito em `America/Sao_Paulo` e sanitização de caracteres de controle + escape HTML automático do Thymeleaf contra XSS.
 
 ---
@@ -55,10 +55,10 @@ Conforme o **ADR-011** e implementado em `LgpdConsentService` + controladores `/
 
 1. **Encerramento do achado `F2-18` (revogação em tempo real de sessão ativa):**
    - Adicionado `AppUserRepository.existsByIdAndEnabledTrue(String id)`.
-   - Criado `ActiveUserSessionEnforcementFilter` (registrado exclusivamente na cadeia do Spring Security via `SecurityConfig`, após `SecurityContextHolderFilter`).
+   - Criado `ActiveUserSessionEnforcementFilter` (registrado exclusivamente na cadeia do Spring Security via `SecurityConfig`, após `HeaderWriterFilter`, mantendo resposta `302 /login?disabled` com todos os cabeçalhos defensivos).
    - Se `app_users.enabled` mudar para `false`, a próxima requisição autenticada limpa `SecurityContextHolder`, chama `HttpSession.invalidate()` e redireciona para `/login?disabled` com alerta acessível em `login.html`.
 2. **Cabeçalhos HTTP defensivos (`SecurityConfig`):**
-   - `Content-Security-Policy`: `default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` — bloqueia execução de scripts no navegador (compatível com SSR zero-JS) e previne *clickjacking*.
+   - `Content-Security-Policy`: `default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` — bloqueia execução de scripts no navegador (compatível com SSR zero-JS) e previne *clickjacking* (mantendo `'unsafe-inline'` em `style-src` como risco residual aceito de baixa severidade até eventual remoção de `style="..."` estáticos pré-existentes).
    - `Referrer-Policy`: `no-referrer` — evita vazamento de `stockAccountId` em cabeçalhos `Referer`.
    - Defaults preservados do Spring Security: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e `Cache-Control: no-cache, no-store, max-age=0, must-revalidate` em rotas autenticadas.
 3. **Sessão e cookies (`application.properties`):**
@@ -70,7 +70,7 @@ Conforme o **ADR-011** e implementado em `LgpdConsentService` + controladores `/
 
 ## 5. Checklist Operacional Antes de Produção com Dados Reais
 
-1. Ativar TLS/HTTPS no proxy reverso (ex.: Caddy em VPS Linux) com `TRATOCERTO_COOKIE_SECURE=true` e `TRATOCERTO_FORWARD_HEADERS_STRATEGY=framework`.
+1. Ativar TLS/HTTPS no proxy reverso (ex.: Caddy em VPS Linux) com `TRATOCERTO_COOKIE_SECURE=true`, escutar a JVM apenas em `127.0.0.1` atrás do proxy e configurar `TRATOCERTO_FORWARD_HEADERS_STRATEGY=native` (Tomcat `RemoteIpValve` com *proxies* internos confiáveis; evitar `framework` exposto a clientes diretos, pois não aplica lista de `internal-proxies`).
 2. Manter `TRATOCERTO_DB_PASSWORD` exclusivamente em variáveis de ambiente fora do controle de versão e cifrar backups em repouso conforme `docs/BACKUP_RESTORE.md`.
 3. Definir política de retenção/anonimização e canal de atendimento ao titular antes de qualquer cadastro que passe a incluir dados pessoais identificáveis além de rótulo operacional opaco.
 4. Qualquer envio externo de avisos (WhatsApp/SMS/e-mail) permanece **proibido** sem aprovação de ADR específico tratando base legal, minimização e controle de envio.

@@ -8,7 +8,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 /** Configuração explícita de autenticação, papéis, cabeçalhos defensivos e proteção CSRF (ADR-011). */
@@ -34,8 +34,7 @@ public class SecurityConfig {
                         .hasRole("SELLER")
                         .anyRequest()
                         .authenticated())
-                .addFilterAfter(
-                        new ActiveUserSessionEnforcementFilter(appUserRepository), SecurityContextHolderFilter.class)
+                .addFilterAfter(new ActiveUserSessionEnforcementFilter(appUserRepository), HeaderWriterFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
                                 "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; "
                                         + "img-src 'self'; object-src 'none'; base-uri 'self'; "
