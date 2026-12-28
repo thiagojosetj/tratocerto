@@ -1,0 +1,82 @@
+# Pilha de referência para VPS Linux (Hostinger KVM 2 / Hetzner) com Docker e Caddy HTTPS (ADR-010).
+# Uso:
+#   cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
+#   cp deploy/Caddyfile.example deploy/Caddyfile
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: tratocerto-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${TRATOCERTO_DB_NAME:-tratocerto}
+      POSTGRES_USER: ${TRATOCERTO_DB_USER:-tratocerto}
+      POSTGRES_PASSWORD: ${TRATOCERTO_DB_PASSWORD:?Defina TRATOCERTO_DB_PASSWORD em deploy/.env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - tratocerto-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TRATOCERTO_DB_USER:-tratocerto} -d ${TRATOCERTO_DB_NAME:-tratocerto}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: ${TRATOCERTO_IMAGE:-tratocerto:latest}
+    container_name: tratocerto-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TRATOCERTO_DB_URL: jdbc:postgresql://postgres:5432/${TRATOCERTO_DB_NAME:-tratocerto}
+      TRATOCERTO_DB_USER: ${TRATOCERTO_DB_USER:-tratocerto}
+      TRATOCERTO_DB_PASSWORD: ${TRATOCERTO_DB_PASSWORD:?Defina TRATOCERTO_DB_PASSWORD em deploy/.env}
+      TRATOCERTO_COOKIE_SECURE: ${TRATOCERTO_COOKIE_SECURE:-true}
+      TRATOCERTO_FORWARD_HEADERS_STRATEGY: ${TRATOCERTO_FORWARD_HEADERS_STRATEGY:-native}
+      TZ: America/Sao_Paulo
+    networks:
+      - internal
+      - proxy
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: tratocerto-caddy
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      TRATOCERTO_DOMAIN: ${TRATOCERTO_DOMAIN:?Defina TRATOCERTO_DOMAIN em deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - proxy
+
+networks:
+  internal:
+    internal: true
+  proxy:
+
+volumes:
+  tratocerto-pgdata:
+  caddy-data:
+  caddy-config:

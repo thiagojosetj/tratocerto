@@ -1,0 +1,21 @@
+# Configuração de referência do proxy reverso HTTPS (Caddy 2) — ADR-010.
+# Copie para deploy/Caddyfile e ajuste o subdomínio em TRATOCERTO_DOMAIN no arquivo deploy/.env.
+
+{$TRATOCERTO_DOMAIN} {
+    encode gzip zstd
+
+    reverse_proxy app:8080 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        -Server
+    }
+
+    log {
+        output stdout
+        format console
+    }
+}

@@ -18,6 +18,10 @@ Thumbs.db
 # Environment, secrets, and crash dumps
 .env
 .env.*
+!.env.example
+deploy/Caddyfile
+*.dump
+*.dump.sha256
 *.local.properties
 application-local.properties
 application-local.yml

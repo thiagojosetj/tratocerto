@@ -1,0 +1,54 @@
+name: CI (Portão Verde TratoCerto)
+
+on:
+  push:
+    branches:
+      - main
+      - "fase-*"
+      - "endurecimento/*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  green-gate:
+    name: Build, Testes (Postgres 17), Lint, PITest e bootJar
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Validar sintaxe POSIX dos scripts de backup e restauração
+        run: sh -n scripts/backup-postgres.sh scripts/restore-postgres.sh
+
+      - name: Executar portão verde obrigatório
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon clean check pitest bootJar
+
+      - name: Publicar relatórios de testes e PITest em caso de falha ou revisão
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-and-pitest-reports
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            domain/build/reports/pitest/
+            app/build/reports/tests/test/
+            domain/build/reports/tests/test/
