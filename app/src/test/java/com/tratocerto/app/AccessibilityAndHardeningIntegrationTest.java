@@ -34,7 +34,6 @@ import com.tratocerto.domain.ReferenceConsumptionDefaults;
 import com.tratocerto.domain.StockEvent;
 import com.tratocerto.domain.StockKey;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -46,35 +45,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Verificação estrutural automatizada de acessibilidade WCAG 2.1 AA, zero JS e orçamento leve 3G. */
 @SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
 @AutoConfigureMockMvc
+@Import(FixedBusinessClockTestConfig.class)
 class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrationTest {
 
-    private static final LocalDate AS_OF_DATE = LocalDate.of(2026, 11, 10);
+    private static final LocalDate AS_OF_DATE = FixedBusinessClockTestConfig.AS_OF_DATE;
     private static final int PRODUCER_MOBILE_HTML_BUDGET_BYTES = 32_768;
     private static final Pattern TH_PATTERN = Pattern.compile("<th\\b(?![:a-zA-Z])([^>]*)>");
     private static final Pattern LABEL_FOR_PATTERN = Pattern.compile("<label\\b[^>]*\\bfor=\"([^\"]+)\"");
     private static final Pattern FORM_CONTROL_PATTERN =
             Pattern.compile("<(input|select|textarea)\\b([^>]*)>", Pattern.DOTALL);
     private static final Pattern ATTR_ID_PATTERN = Pattern.compile("\\bid=\"([^\"]+)\"");
-
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock businessClock() {
-            return Clock.fixed(
-                    AS_OF_DATE.atTime(12, 0).atZone(BusinessTime.ZONE_ID).toInstant(), BusinessTime.ZONE_ID);
-        }
-    }
 
     @Autowired
     private MockMvc mockMvc;

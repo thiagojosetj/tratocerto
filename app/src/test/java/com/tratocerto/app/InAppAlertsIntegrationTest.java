@@ -28,7 +28,6 @@ import com.tratocerto.app.persistence.StockAccountRepository;
 import com.tratocerto.app.persistence.UserRole;
 import com.tratocerto.app.security.AuthenticatedUser;
 import com.tratocerto.app.service.StockWriteService;
-import com.tratocerto.domain.BusinessTime;
 import com.tratocerto.domain.ConsumptionMetricProfile;
 import com.tratocerto.domain.EventAuthor;
 import com.tratocerto.domain.HerdEvent;
@@ -43,7 +42,6 @@ import com.tratocerto.domain.StockEvent;
 import com.tratocerto.domain.StockKey;
 import com.tratocerto.domain.WeightBracketRule;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -52,29 +50,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
 @AutoConfigureMockMvc
+@Import(FixedBusinessClockTestConfig.class)
 class InAppAlertsIntegrationTest extends AbstractPostgresIntegrationTest {
 
-    private static final LocalDate AS_OF_DATE = LocalDate.of(2026, 11, 10);
-    private static final Instant FIXED_NOW =
-            AS_OF_DATE.atTime(12, 0).atZone(BusinessTime.ZONE_ID).toInstant();
-
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock businessClock() {
-            return Clock.fixed(FIXED_NOW, BusinessTime.ZONE_ID);
-        }
-    }
+    private static final LocalDate AS_OF_DATE = FixedBusinessClockTestConfig.AS_OF_DATE;
+    private static final Instant FIXED_NOW = FixedBusinessClockTestConfig.AS_OF_INSTANT;
 
     @Autowired
     private MockMvc mockMvc;

@@ -37,7 +37,6 @@ import com.tratocerto.domain.BusinessTime;
 import com.tratocerto.domain.MetricSource;
 import com.tratocerto.domain.PackagingUnit;
 import jakarta.servlet.http.HttpSession;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -49,10 +48,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -60,19 +57,10 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
 @AutoConfigureMockMvc
+@Import(FixedBusinessClockTestConfig.class)
 class SellerPortalIntegrationTest extends AbstractPostgresIntegrationTest {
 
-    private static final LocalDate AS_OF_DATE = LocalDate.of(2026, 11, 10);
-
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock businessClock() {
-            return Clock.fixed(
-                    AS_OF_DATE.atTime(12, 0).atZone(BusinessTime.ZONE_ID).toInstant(), BusinessTime.ZONE_ID);
-        }
-    }
+    private static final LocalDate AS_OF_DATE = FixedBusinessClockTestConfig.AS_OF_DATE;
 
     @Autowired
     private MockMvc mockMvc;

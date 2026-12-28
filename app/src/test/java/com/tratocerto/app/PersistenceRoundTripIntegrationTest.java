@@ -37,31 +37,19 @@ import com.tratocerto.domain.StockEvent;
 import com.tratocerto.domain.StockKey;
 import com.tratocerto.domain.StockProjectionEngine;
 import com.tratocerto.domain.WeightBracketRule;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 
 @SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
+@Import(FixedBusinessClockTestConfig.class)
 class PersistenceRoundTripIntegrationTest extends AbstractPostgresIntegrationTest {
 
-    private static final LocalDate AS_OF_DATE = LocalDate.of(2026, 11, 10);
-
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock businessClock() {
-            return Clock.fixed(
-                    AS_OF_DATE.atTime(12, 0).atZone(BusinessTime.ZONE_ID).toInstant(), BusinessTime.ZONE_ID);
-        }
-    }
+    private static final LocalDate AS_OF_DATE = FixedBusinessClockTestConfig.AS_OF_DATE;
 
     @Autowired
     private ProducerRepository producerRepository;
