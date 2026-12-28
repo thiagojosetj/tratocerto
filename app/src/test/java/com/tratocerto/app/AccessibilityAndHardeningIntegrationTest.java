@@ -324,6 +324,9 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
         assertTrue(html.contains("<main id=\"conteudo-principal\" tabindex=\"-1\""), "Deve expor main focável");
         assertTrue(html.contains("<h1"), "Deve conter título h1");
         assertFalse(html.toLowerCase().contains("<script"), "Interface SSR deve manter zero tags <script>");
+        assertFalse(
+                html.contains("style=\""),
+                "Templates SSR devem manter zero atributos style inline (CSP style-src 'self')");
 
         if (requireNavCurrent) {
             assertTrue(html.contains("aria-current=\"page\""), "Navegação ativa deve marcar aria-current=page");

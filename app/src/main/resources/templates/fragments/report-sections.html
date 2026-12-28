@@ -113,8 +113,7 @@
         <p class="muted" th:if="${#lists.isEmpty(detail.displayedClosedPeriods())}">
             Nenhuma conferência física registrada para este estoque até o momento.
         </p>
-        <div class="action-row"
-             style="margin-bottom:0.75rem;align-items:center;"
+        <div class="action-row action-row-center mb-md"
              th:if="${!detail.showingAllPeriods() and detail.totalClosedPeriods() > #lists.size(detail.displayedClosedPeriods())}">
             <span class="muted"
                   th:text="'Exibindo os ' + ${#lists.size(detail.displayedClosedPeriods())} + ' períodos mais recentes de ' + ${detail.totalClosedPeriods()} + ' (totais consolidados acima consideram todos).'">Paginação</span>
@@ -181,7 +180,7 @@
                 <span th:text="${detail.totalStoreMetricVersions()}">0</span>.
                 <a th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}">Ver histórico completo</a>
             </p>
-            <div class="table-scroll" th:if="${!#lists.isEmpty(detail.storeMetricHistory())}" style="margin-top:0.65rem;">
+            <div class="table-scroll mt-sm" th:if="${!#lists.isEmpty(detail.storeMetricHistory())}">
                 <table>
                     <thead>
                     <tr>
@@ -215,7 +214,7 @@
                 <span th:text="${detail.totalClientMetricVersions()}">0</span>.
                 <a th:href="${isSeller} ? @{/vendedor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)} : @{/produtor/relatorios/{id}(id=${detail.stockAccountId()}, completo=true)}">Ver histórico completo</a>
             </p>
-            <div class="table-scroll" th:if="${!#lists.isEmpty(detail.clientMetricHistory())}" style="margin-top:0.65rem;">
+            <div class="table-scroll mt-sm" th:if="${!#lists.isEmpty(detail.clientMetricHistory())}">
                 <table>
                     <thead>
                     <tr>

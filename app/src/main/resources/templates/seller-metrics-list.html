@@ -50,7 +50,7 @@
                     <td th:text="${prod.effectiveDate() != null ? prod.effectiveDate() : '—'}">—</td>
                     <td th:text="${prod.ruleDescription()}">Descrição</td>
                     <td>
-                        <a class="btn btn-secondary" style="margin-top:0;"
+                        <a class="btn btn-secondary btn-inline"
                            th:href="@{/vendedor/metricas/produtos/{id}(id=${prod.productId()})}">Configurar / Editar</a>
                     </td>
                 </tr>

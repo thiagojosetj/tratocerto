@@ -25,14 +25,14 @@
         <p>
             <span th:class="'badge badge-' + ${view.result().alertLevel().name()}"
                   th:text="${view.result().alertLevel().labelPtBr()}">Situação</span>
-            <strong style="margin-left:0.5rem;" th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
+            <strong class="ml-sm" th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
         </p>
         <p th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
 
         <div class="grid-cards">
             <div class="stat-card">
                 <div class="muted">Saldo base projetado</div>
-                <div class="stat-value" style="font-size:1.1rem;">
+                <div class="stat-value stat-value-sm">
                     <span th:text="${view.result().basis().formattedMinStock().formatPtBr()}">0</span>
                     <span th:if="${view.result().adLibitum() and !view.result().basis().formattedMinStock().equals(view.result().basis().formattedMaxStock())}"
                           th:text="' a ' + ${view.result().basis().formattedMaxStock().formatPtBr()}"></span>
@@ -40,12 +40,12 @@
             </div>
             <div class="stat-card">
                 <div class="muted">Rebanho neste cocho</div>
-                <div class="stat-value" style="font-size:1.1rem;"
+                <div class="stat-value stat-value-sm"
                      th:text="${view.result().basis().totalHeadCount()} + (${view.result().basis().totalHeadCount()} == 1 ? ' cabeça' : ' cabeças')">0 cabeças</div>
             </div>
             <div class="stat-card">
                 <div class="muted">Origem da métrica</div>
-                <div style="margin-top:0.25rem;">
+                <div class="mt-2xs">
                     <strong th:text="${view.result().basis().metricSource().isPresent() ? view.result().basis().metricSource().get().labelPtBr() : 'Não configurada'}">Origem</strong>
                     <span class="muted" th:if="${view.result().basis().metricVersion().isPresent()}"
                           th:text="' (v' + ${view.result().basis().metricVersion().get()} + ')'"></span>
@@ -55,7 +55,7 @@
             </div>
             <div class="stat-card">
                 <div class="muted">Ponto de reposição e conferência</div>
-                <div style="margin-top:0.25rem;">
+                <div class="mt-2xs">
                     Entrega: <strong th:text="${detail.deliveryLeadTimeDays()} + 'd'">0d</strong> +
                     Folga: <strong th:text="${detail.safetyBufferDays()} + 'd'">0d</strong>
                     <div class="muted">
@@ -185,7 +185,7 @@
 
     <section class="card">
         <h2>Rebanho Associado (Declaração e Eventos Raros — Sem Trato Diário)</h2>
-        <div th:if="${!#lists.isEmpty(detail.activeLotsOnStock())}" class="table-scroll" style="margin-bottom:0.75rem;">
+        <div th:if="${!#lists.isEmpty(detail.activeLotsOnStock())}" class="table-scroll mb-md">
             <table>
                 <thead>
                 <tr>

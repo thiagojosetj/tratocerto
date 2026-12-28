@@ -82,7 +82,7 @@
         <details>
             <summary>Histórico imutável de ciências do vendedor (<span th:text="${#lists.size(center.recentAcknowledgements())}">0</span>)</summary>
             <p class="muted" th:if="${#lists.isEmpty(center.recentAcknowledgements())}">Nenhuma ciência registrada para clientes com LGPD ativo.</p>
-            <div class="table-scroll" th:if="${!#lists.isEmpty(center.recentAcknowledgements())}" style="margin-top:0.65rem;">
+            <div class="table-scroll mt-sm" th:if="${!#lists.isEmpty(center.recentAcknowledgements())}">
                 <table>
                     <thead>
                     <tr>

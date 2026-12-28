@@ -37,8 +37,8 @@
     <section class="card">
         <h2>Histórico imutável</h2>
         <p class="muted" th:if="${#lists.isEmpty(history)}">Nenhuma decisão registrada ainda (padrão fechado: sem consentimento).</p>
-        <ul style="padding-left:1.1rem;margin:0;" th:if="${!#lists.isEmpty(history)}">
-            <li style="margin-bottom:0.45rem;" th:each="entry : ${history}">
+        <ul class="list-compact" th:if="${!#lists.isEmpty(history)}">
+            <li class="list-item-spaced" th:each="entry : ${history}">
                 <strong th:text="${entry.status()}">STATUS</strong>
                 — <span th:text="${entry.formattedTimestamp()}">timestamp</span>
                 <span th:if="${entry.note() != null}" th:text="' (' + ${entry.note()} + ')'"></span>

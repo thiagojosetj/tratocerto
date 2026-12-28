@@ -33,7 +33,7 @@
                 </td>
                 <td>
                     <strong th:text="${item.ruleDescription()}">Descrição</strong>
-                    <ul style="margin:0.3rem 0 0 1.1rem;padding:0;">
+                    <ul class="list-brackets">
                         <li th:each="bs : ${item.bracketSummaries()}" th:text="${bs}">Faixa</li>
                     </ul>
                 </td>

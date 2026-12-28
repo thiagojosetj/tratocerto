@@ -35,8 +35,8 @@ public class SecurityConfig {
                         .anyRequest()
                         .authenticated())
                 .addFilterAfter(new ActiveUserSessionEnforcementFilter(appUserRepository), HeaderWriterFilter.class)
-                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; "
+                .headers(headers -> headers.contentSecurityPolicy(
+                                csp -> csp.policyDirectives("default-src 'self'; script-src 'none'; style-src 'self'; "
                                         + "img-src 'self'; object-src 'none'; base-uri 'self'; "
                                         + "form-action 'self'; frame-ancestors 'none'"))
                         .referrerPolicy(

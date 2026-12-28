@@ -1,6 +1,7 @@
 package com.tratocerto.app;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -518,6 +519,8 @@ class SecurityIsolationAndLgpdIntegrationTest extends AbstractPostgresIntegratio
             org.springframework.test.web.servlet.ResultActions actions, boolean expectNoStore) throws Exception {
         actions.andExpect(header().string("Content-Security-Policy", containsString("default-src 'self'")))
                 .andExpect(header().string("Content-Security-Policy", containsString("script-src 'none'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("style-src 'self'")))
+                .andExpect(header().string("Content-Security-Policy", not(containsString("unsafe-inline"))))
                 .andExpect(header().string("Content-Security-Policy", containsString("object-src 'none'")))
                 .andExpect(header().string("Content-Security-Policy", containsString("base-uri 'self'")))
                 .andExpect(header().string("Content-Security-Policy", containsString("form-action 'self'")))

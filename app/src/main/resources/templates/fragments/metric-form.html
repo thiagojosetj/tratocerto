@@ -53,7 +53,7 @@
             No regime controlado, o campo máximo pode ficar em branco ou igual ao mínimo; a última faixa ativa pode ficar sem peso máximo (aberta).
         </p>
 
-        <fieldset th:each="b, stat : *{brackets}" style="border:1px solid #d7ddd1;border-radius:4px;margin-top:0.75rem;padding:0.75rem;">
+        <fieldset class="metric-fieldset" th:each="b, stat : *{brackets}">
             <legend th:text="'Faixa ' + ${stat.index + 1}">Faixa</legend>
             <div class="form-row">
                 <div>

@@ -67,8 +67,8 @@
     <article class="stock-card" th:each="view : ${views}">
         <div class="stock-card-top">
             <div>
-                <h2 style="margin:0;font-size:1.1rem;" th:text="${view.productName()} + ' (' + ${view.troughId()} + ')'">Produto</h2>
-                <div style="margin-top:0.35rem;">
+                <h2 class="stock-card-title" th:text="${view.productName()} + ' (' + ${view.troughId()} + ')'">Produto</h2>
+                <div class="mt-xs">
                     <span th:class="'badge badge-' + ${view.result().alertLevel().name()}"
                           th:text="${view.result().alertLevel().labelPtBr()}">Situação</span>
                 </div>
@@ -84,9 +84,9 @@
             </div>
         </div>
 
-        <p style="margin:0.55rem 0;" th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
+        <p class="my-sm" th:text="${view.result().summaryNotePtBr()}">Resumo da projeção</p>
 
-        <div class="inconsistency-box" style="margin:0.5rem 0;padding:0.65rem 0.8rem;"
+        <div class="inconsistency-box inconsistency-box-compact"
              th:if="${view.result().status().name() == 'UNRESOLVED_INCONSISTENCY'}">
             <strong>Inconsistência física pendente</strong> — o saldo contado superou o projetado sem entrega correspondente registrada.
         </div>

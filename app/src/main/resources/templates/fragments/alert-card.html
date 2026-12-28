@@ -5,11 +5,11 @@
          th:class="${item.alert().category().name() == 'UNRESOLVED_INCONSISTENCY'} ? 'alert-card alert-card-inconsistency' : 'alert-card'">
     <div class="stock-card-top">
         <div>
-            <h3 style="margin:0;font-size:1.05rem;">
+            <h3 class="alert-card-title">
                 <span th:if="${isSeller}" th:text="${item.producerOperationalLabel()} + ' — '">Cliente — </span>
                 <span th:text="${item.productName()} + ' (' + ${item.troughId()} + ')'">Produto (cocho)</span>
             </h3>
-            <div style="margin-top:0.35rem;">
+            <div class="mt-xs">
                 <span th:class="'badge badge-' + ${item.alert().alertLevel().name()}"
                       th:text="${item.alert().category().labelPtBr()}">Categoria</span>
                 <span class="badge badge-source"
@@ -30,10 +30,10 @@
         </div>
     </div>
 
-    <p style="margin:0.55rem 0 0.3rem;"><strong th:text="${item.alert().headlinePtBr()}">Título do aviso</strong></p>
-    <p class="muted" style="margin:0 0 0.55rem;" th:text="${item.alert().triggerBasisPtBr()}">Critério disparado</p>
+    <p class="alert-headline"><strong th:text="${item.alert().headlinePtBr()}">Título do aviso</strong></p>
+    <p class="muted alert-basis" th:text="${item.alert().triggerBasisPtBr()}">Critério disparado</p>
 
-    <div class="inconsistency-box" style="margin:0.5rem 0;padding:0.65rem 0.8rem;"
+    <div class="inconsistency-box inconsistency-box-compact"
          th:if="${item.alert().category().name() == 'UNRESOLVED_INCONSISTENCY'}">
         <strong>Inconsistência física pendente:</strong> projeção suspensa até resolução humana explícita no detalhe do estoque.
     </div>
@@ -63,12 +63,12 @@
         </div>
     </div>
 
-    <p class="muted" style="margin:0.55rem 0 0;"
+    <p class="muted alert-note"
        th:if="${item.acknowledged() and item.acknowledgedNote() != null}">
         Observação registrada: <strong th:text="${item.acknowledgedNote()}">Observação</strong>
     </p>
 
-    <div class="action-row" style="align-items:flex-end;">
+    <div class="action-row action-row-end">
         <a class="btn btn-secondary btn-block"
            th:href="${isSeller} ? @{/vendedor/estoques/{id}(id=${item.stockAccountId()})} : @{/produtor/estoques/{id}(id=${item.stockAccountId()})}">
             Abrir estoque e premissas
@@ -88,7 +88,7 @@
 <section class="alert-banner alert-banner-detail"
          th:fragment="detailBanner(activeAlert, isSeller, stockAccountId)"
          th:if="${activeAlert != null}">
-    <div style="flex:1 1 260px;">
+    <div class="alert-banner-copy">
         <div>
             <span th:class="'badge badge-' + ${activeAlert.alert().alertLevel().name()}"
                   th:text="${activeAlert.alert().category().labelPtBr()}">Aviso</span>
@@ -98,9 +98,9 @@
             <span class="badge badge-REORDER_NOW"
                   th:if="${activeAlert.hasPriorCycleAcknowledgement()}">Condição alterada desde ciência anterior</span>
         </div>
-        <p style="margin:0.45rem 0 0.2rem;"><strong th:text="${activeAlert.alert().headlinePtBr()}">Aviso</strong></p>
-        <p class="muted" style="margin:0;" th:text="${activeAlert.alert().triggerBasisPtBr()}">Critério</p>
-        <p class="muted" style="margin:0.3rem 0 0;"
+        <p class="alert-banner-headline"><strong th:text="${activeAlert.alert().headlinePtBr()}">Aviso</strong></p>
+        <p class="muted m-0" th:text="${activeAlert.alert().triggerBasisPtBr()}">Critério</p>
+        <p class="muted alert-banner-note"
            th:if="${activeAlert.acknowledged() and activeAlert.acknowledgedNote() != null}">
             Observação registrada: <strong th:text="${activeAlert.acknowledgedNote()}">Observação</strong>
         </p>

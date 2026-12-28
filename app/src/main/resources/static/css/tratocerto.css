@@ -580,3 +580,121 @@ summary {
         width: 100%;
     }
 }
+
+.card-narrow {
+    max-width: 440px;
+    margin: 0 auto;
+}
+
+.m-0 {
+    margin: 0;
+}
+
+.mt-2xs {
+    margin-top: 0.25rem;
+}
+
+.mt-xs {
+    margin-top: 0.35rem;
+}
+
+.mt-sm {
+    margin-top: 0.65rem;
+}
+
+.mt-md {
+    margin-top: 0.75rem;
+}
+
+.mb-md {
+    margin-bottom: 0.75rem;
+}
+
+.ml-sm {
+    margin-left: 0.5rem;
+}
+
+.my-sm {
+    margin: 0.55rem 0;
+}
+
+.stat-value-sm {
+    font-size: 1.1rem;
+}
+
+.btn-inline {
+    margin-top: 0;
+}
+
+.stock-card-title {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.alert-card-title {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.alert-headline {
+    margin: 0.55rem 0 0.3rem;
+}
+
+.alert-basis {
+    margin: 0 0 0.55rem;
+}
+
+.alert-note {
+    margin: 0.55rem 0 0;
+}
+
+.alert-banner-copy {
+    flex: 1 1 260px;
+}
+
+.alert-banner-headline {
+    margin: 0.45rem 0 0.2rem;
+}
+
+.alert-banner-note {
+    margin: 0.3rem 0 0;
+}
+
+.inconsistency-box-compact {
+    margin: 0.5rem 0;
+    padding: 0.65rem 0.8rem;
+}
+
+.action-row-end {
+    align-items: flex-end;
+}
+
+.action-row-center {
+    align-items: center;
+}
+
+.list-compact {
+    padding-left: 1.1rem;
+    margin: 0;
+}
+
+.list-item-spaced {
+    margin-bottom: 0.45rem;
+}
+
+.list-sub {
+    margin: 0.35rem 0 0;
+    padding-left: 1.1rem;
+}
+
+.list-brackets {
+    margin: 0.3rem 0 0 1.1rem;
+    padding: 0;
+}
+
+.metric-fieldset {
+    border: 1px solid #d7ddd1;
+    border-radius: 4px;
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+}

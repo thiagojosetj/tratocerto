@@ -93,7 +93,7 @@
         <details>
             <summary>Histórico das minhas ciências (<span th:text="${#lists.size(center.recentAcknowledgements())}">0</span>)</summary>
             <p class="muted" th:if="${#lists.isEmpty(center.recentAcknowledgements())}">Nenhuma ciência registrada até o momento.</p>
-            <div class="table-scroll" th:if="${!#lists.isEmpty(center.recentAcknowledgements())}" style="margin-top:0.65rem;">
+            <div class="table-scroll mt-sm" th:if="${!#lists.isEmpty(center.recentAcknowledgements())}">
                 <table>
                     <thead>
                     <tr>

@@ -24,7 +24,7 @@
         <p>
             <span th:class="'badge badge-' + ${view.result().alertLevel().name()}"
                   th:text="${view.result().alertLevel().labelPtBr()}">Situação</span>
-            <strong style="margin-left:0.5rem;" th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
+            <strong class="ml-sm" th:text="${view.result().formatDaysRemainingPtBr()}">Projeção</strong>
         </p>
         <p class="muted" th:if="${view.result().earliestDepletionDate().isPresent()}">
             <span th:text="${view.result().adLibitum() and view.result().latestDepletionDate().isEmpty() ? 'Esgotamento previsto a partir de: ' : 'Esgotamento previsto: '}">Esgotamento previsto: </span>
@@ -77,17 +77,17 @@
             </div>
         </div>
 
-        <div class="premise-item" style="margin-top:0.75rem;" th:if="${view.result().basis().metricDescription().isPresent()}">
+        <div class="premise-item mt-md" th:if="${view.result().basis().metricDescription().isPresent()}">
             <span class="muted">Premissas da regra de consumo aplicada</span>
             <strong th:text="${view.result().basis().metricDescription().get()}">Regra</strong>
             <span class="muted" th:if="${detail.activeMetricDefaultGmdKg() != null}"
                   th:text="'GMD padrão da regra: ' + ${detail.activeMetricDefaultGmdKg()}"></span>
-            <ul style="margin:0.35rem 0 0;padding-left:1.1rem;" th:if="${!#lists.isEmpty(detail.activeMetricBracketSummaries())}">
+            <ul class="list-sub" th:if="${!#lists.isEmpty(detail.activeMetricBracketSummaries())}">
                 <li class="muted" th:each="bracket : ${detail.activeMetricBracketSummaries()}" th:text="${bracket}">Faixa</li>
             </ul>
         </div>
 
-        <p class="muted" style="margin-top:0.75rem;">
+        <p class="muted mt-md">
             Calendário sazonal: seca a partir de <strong th:text="${detail.drySeasonStart()}">01/05</strong>,
             águas a partir de <strong th:text="${detail.watersSeasonStart()}">01/10</strong>.
             <span th:if="${view.result().basis().lastReconciliation().isPresent()}">
@@ -154,7 +154,7 @@
 
     <section class="card">
         <h2>Rebanho Neste Cocho (Sem Lançamento Diário de Trato)</h2>
-        <div th:if="${!#lists.isEmpty(detail.activeLotsOnStock())}" class="table-scroll" style="margin-bottom:0.75rem;">
+        <div th:if="${!#lists.isEmpty(detail.activeLotsOnStock())}" class="table-scroll mb-md">
             <table>
                 <thead>
                 <tr>

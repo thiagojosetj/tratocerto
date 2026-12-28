@@ -58,7 +58,7 @@ Conforme o **ADR-011** e implementado em `LgpdConsentService` + controladores `/
    - Criado `ActiveUserSessionEnforcementFilter` (registrado exclusivamente na cadeia do Spring Security via `SecurityConfig`, após `HeaderWriterFilter`, mantendo resposta `302 /login?disabled` com todos os cabeçalhos defensivos).
    - Se `app_users.enabled` mudar para `false`, a próxima requisição autenticada limpa `SecurityContextHolder`, chama `HttpSession.invalidate()` e redireciona para `/login?disabled` com alerta acessível em `login.html`.
 2. **Cabeçalhos HTTP defensivos (`SecurityConfig`):**
-   - `Content-Security-Policy`: `default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` — bloqueia execução de scripts no navegador (compatível com SSR zero-JS) e previne *clickjacking* (mantendo `'unsafe-inline'` em `style-src` como risco residual aceito de baixa severidade até eventual remoção de `style="..."` estáticos pré-existentes).
+   - `Content-Security-Policy`: `default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` — bloqueia execução de scripts e estilos inline (`F7-08` encerrado após migração de todos os atributos `style="..."` para `tratocerto.css`), compatível com SSR zero-JS e prevenindo *clickjacking*.
    - `Referrer-Policy`: `no-referrer` — evita vazamento de `stockAccountId` em cabeçalhos `Referer`.
    - Defaults preservados do Spring Security: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e `Cache-Control: no-cache, no-store, max-age=0, must-revalidate` em rotas autenticadas.
 3. **Sessão e cookies (`application.properties`):**
