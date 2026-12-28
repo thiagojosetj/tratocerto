@@ -717,4 +717,95 @@ class InAppAlertEvaluatorTest {
                 Optional.empty(),
                 Optional.empty());
     }
+
+    @Test
+    void breaksAlertSortTiesByCategoryReorderDateDaysRemainingAndStockKey() {
+        ReorderPolicy policy = new ReorderPolicy(5, 2);
+        InAppAlert moreDays = InAppAlertEvaluator.evaluate(
+                        new ProjectionResult(
+                                new StockKey("cli-1", "prod-1", "cocho-a"),
+                                ProjectionStatus.PROJECTED,
+                                ReorderAlertLevel.REORDER_NOW,
+                                false,
+                                Optional.of(5),
+                                Optional.of(5),
+                                Optional.of(AS_OF.plusDays(5L)),
+                                Optional.of(AS_OF.plusDays(5L)),
+                                Optional.of(AS_OF.minusDays(2L)),
+                                sampleBasis(50_000L, 5),
+                                "5 dias"),
+                        policy)
+                .orElseThrow();
+        InAppAlert fewerDays = InAppAlertEvaluator.evaluate(
+                        new ProjectionResult(
+                                new StockKey("cli-1", "prod-1", "cocho-b"),
+                                ProjectionStatus.PROJECTED,
+                                ReorderAlertLevel.REORDER_NOW,
+                                false,
+                                Optional.of(2),
+                                Optional.of(2),
+                                Optional.of(AS_OF.plusDays(2L)),
+                                Optional.of(AS_OF.plusDays(2L)),
+                                Optional.of(AS_OF.minusDays(2L)),
+                                sampleBasis(20_000L, 5),
+                                "2 dias"),
+                        policy)
+                .orElseThrow();
+        InAppAlert dataPending = InAppAlertEvaluator.evaluate(
+                        new ProjectionResult(
+                                new StockKey("cli-0", "prod-0", "cocho-0"),
+                                ProjectionStatus.NO_HERD_DECLARED,
+                                ReorderAlertLevel.ATTENTION_REQUIRED,
+                                false,
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                sampleBasis(10_000L, 0),
+                                "Sem rebanho"),
+                        policy)
+                .orElseThrow();
+
+        // reorderDate iguais via construtor direto para isolar desempate por dias restantes
+        InAppAlert sameReorder5d = new InAppAlert(
+                new StockKey("cli-1", "prod-1", "cocho-a"),
+                InAppAlertCategory.REORDER_POINT_REACHED,
+                ReorderAlertLevel.REORDER_NOW,
+                ProjectionStatus.PROJECTED,
+                AS_OF,
+                policy,
+                false,
+                Optional.of(5),
+                Optional.of(5),
+                Optional.of(AS_OF.plusDays(5L)),
+                Optional.of(AS_OF.plusDays(5L)),
+                Optional.of(AS_OF.minusDays(1L)),
+                moreDays.basis(),
+                "5d",
+                "trigger",
+                "FP-A");
+        InAppAlert sameReorder2d = new InAppAlert(
+                new StockKey("cli-1", "prod-1", "cocho-b"),
+                InAppAlertCategory.REORDER_POINT_REACHED,
+                ReorderAlertLevel.REORDER_NOW,
+                ProjectionStatus.PROJECTED,
+                AS_OF,
+                policy,
+                false,
+                Optional.of(2),
+                Optional.of(2),
+                Optional.of(AS_OF.plusDays(2L)),
+                Optional.of(AS_OF.plusDays(2L)),
+                Optional.of(AS_OF.minusDays(1L)),
+                fewerDays.basis(),
+                "2d",
+                "trigger",
+                "FP-B");
+
+        List<InAppAlert> sorted = InAppAlertEvaluator.sortAlerts(List.of(dataPending, sameReorder5d, sameReorder2d));
+        assertEquals(sameReorder2d.stockKey(), sorted.get(0).stockKey());
+        assertEquals(sameReorder5d.stockKey(), sorted.get(1).stockKey());
+        assertEquals(dataPending.stockKey(), sorted.get(2).stockKey());
+    }
 }

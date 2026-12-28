@@ -1090,7 +1090,7 @@ public final class ConsumptionHistoryReportEngine {
     }
 
     private static long roundedDivide(long numerator, long denominator) {
-        return Math.addExact(numerator, denominator / 2L) / denominator;
+        return DomainMathSupport.roundedDivide(numerator, denominator);
     }
 
     private static final class PillarAccumulator {

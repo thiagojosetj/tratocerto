@@ -288,4 +288,27 @@ class HerdTimelineTest {
                 assertThrows(IllegalArgumentException.class, () -> lot.weightOn(LocalDate.of(2026, 11, 4)));
         assertEquals("date must not precede weightReferenceDate", dateEx.getMessage());
     }
+
+    @Test
+    void enforcesDeterministicSameDayPriorityAndEmptyStateOnEarlierDate() {
+        LocalDate nov01 = LocalDate.of(2026, 11, 1);
+        List<HerdEvent> sameDay = List.of(
+                new HerdEvent.AnimalsRemoved("rm-1", nov01, "lote-s", 2, "Venda", EventAuthor.PRODUCER),
+                new HerdEvent.AnimalsTransferred("tr-1", nov01, "lote-s", "lote-t", 3, EventAuthor.PRODUCER),
+                new HerdEvent.AnimalsAdded("ad-1", nov01, "lote-s", 5, Mass.ofKilograms(350L), EventAuthor.PRODUCER),
+                new HerdEvent.LotStockChanged("sc-1", nov01, "lote-s", CONFINAMENTO, EventAuthor.SELLER),
+                new HerdEvent.LotWeightUpdated(
+                        "wu-1", nov01, "lote-s", Mass.ofKilograms(310L), Mass.ofGrams(500L), EventAuthor.SELLER),
+                new HerdEvent.LotDeclared(
+                        "dc-t", nov01, "lote-t", PASTO_1, 4, Mass.ofKilograms(280L), Mass.ZERO, EventAuthor.PRODUCER),
+                new HerdEvent.LotDeclared(
+                        "dc-s", nov01, "lote-s", PASTO_1, 10, Mass.ofKilograms(300L), Mass.ZERO, EventAuthor.PRODUCER));
+
+        assertTrue(HerdTimeline.stateOn(nov01.minusDays(1L), sameDay).isEmpty());
+        Map<String, LotState> after = HerdTimeline.stateOn(nov01, sameDay);
+        // 10 (declared) + 5 (added) - 3 (transferred) - 2 (removed) = 10 no lote-s; 4 + 3 = 7 no lote-t
+        assertEquals(10, after.get("lote-s").headCount());
+        assertEquals(CONFINAMENTO, after.get("lote-s").stockKey());
+        assertEquals(7, after.get("lote-t").headCount());
+    }
 }

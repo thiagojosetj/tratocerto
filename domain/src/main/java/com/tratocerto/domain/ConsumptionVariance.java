@@ -13,8 +13,6 @@ public record ConsumptionVariance(
         long divergenceBasisPoints,
         String summaryPtBr) {
 
-    private static final long BASIS_POINTS_SCALE = 10_000L;
-
     /** Valida invariantes do desvio calculado. */
     public ConsumptionVariance {
         Preconditions.requireNonNull(status, "status");
@@ -97,13 +95,7 @@ public record ConsumptionVariance(
     }
 
     static long computeDivergenceBasisPoints(long measured, long projected) {
-        if (projected <= 0L || measured == projected) {
-            return 0L;
-        }
-        long diff = measured - projected;
-        long scaled = Math.multiplyExact(diff, BASIS_POINTS_SCALE);
-        long half = projected / 2L;
-        return measured > projected ? (scaled + half) / projected : (scaled - half) / projected;
+        return DomainMathSupport.computeDivergenceBasisPoints(measured, projected);
     }
 
     static String formatBasisPointsPercent(long absBasisPoints) {

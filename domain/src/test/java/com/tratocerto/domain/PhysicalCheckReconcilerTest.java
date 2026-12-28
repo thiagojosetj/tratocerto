@@ -380,4 +380,47 @@ class PhysicalCheckReconcilerTest {
                         profile,
                         CALENDAR));
     }
+
+    @Test
+    void enforcesPositiveMinimumWidthWhenScalingNarrowAdLibitumRangeDownward() {
+        LocalDate nov01 = LocalDate.of(2026, 11, 1);
+        LocalDate nov05 = LocalDate.of(2026, 11, 5);
+        ConsumptionMetricProfile narrowAdLib = new ConsumptionMetricProfile(
+                "m-narrow",
+                1,
+                nov01,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Faixa estreita",
+                true,
+                MatterBasis.AS_FED,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        new IntakeFormula.FixedPerHead(Mass.ofGrams(100L), Mass.ofGrams(101L)),
+                        new IntakeFormula.ProportionalToWeight(
+                                LiveWeightRate.ofMgPerKg(100L), LiveWeightRate.ofMgPerKg(101L)))));
+        CheckReconciliationResult res = PhysicalCheckReconciler.reconcile(
+                STOCK,
+                nov01,
+                Mass.ofKilograms(30L),
+                new StockEvent.PhysicalInventoryCheck(
+                        "c-narrow", STOCK, nov05, Mass.ofKilograms(29L), EventAuthor.PRODUCER),
+                List.of(),
+                List.of(new HerdEvent.LotDeclared(
+                        "h-narrow",
+                        nov01,
+                        "lote-n",
+                        STOCK,
+                        5,
+                        Mass.ofKilograms(300L),
+                        Mass.ZERO,
+                        EventAuthor.PRODUCER)),
+                narrowAdLib,
+                CALENDAR);
+        assertEquals(CheckReconciliationStatus.RECALIBRATED, res.status());
+        ConsumptionMetricProfile recal = res.recalibratedProfile().orElseThrow();
+        var waters = recal.dailyIntakeFor(Mass.ofKilograms(300L), Season.WATERS);
+        assertTrue(waters.maxPerHead().grams() > waters.minPerHead().grams());
+    }
 }

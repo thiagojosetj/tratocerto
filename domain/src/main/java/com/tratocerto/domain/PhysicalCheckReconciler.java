@@ -11,7 +11,7 @@ import java.util.Optional;
  */
 public final class PhysicalCheckReconciler {
 
-    private static final long BASIS_POINTS_SCALE = 10_000L;
+    private static final long BASIS_POINTS_SCALE = DomainMathSupport.BASIS_POINTS_SCALE;
 
     private PhysicalCheckReconciler() {}
 
@@ -231,7 +231,8 @@ public final class PhysicalCheckReconciler {
                 .allMatch(bracket -> bracket.watersFormula() instanceof IntakeFormula.ProportionalToWeight
                         && bracket.dryFormula() instanceof IntakeFormula.ProportionalToWeight);
         if (allProportional) {
-            long mgPerKg = roundedDivide(Math.multiplyExact(actualConsumedGrams, 1_000_000L), headWeightDayGrams);
+            long mgPerKg = DomainMathSupport.roundedDivide(
+                    Math.multiplyExact(actualConsumedGrams, 1_000_000L), headWeightDayGrams);
             return previous.withMeasuredWeightRate(
                     checkDate, checkAuthor, explanation, LiveWeightRate.ofMgPerKg(mgPerKg));
         }
@@ -239,17 +240,11 @@ public final class PhysicalCheckReconciler {
     }
 
     private static long computeDivergenceBasisPoints(long measured, long projected) {
-        if (projected <= 0L) {
-            return 0L;
-        }
-        long diff = measured - projected;
-        long scaled = Math.multiplyExact(diff, BASIS_POINTS_SCALE);
-        long half = projected / 2L;
-        return scaled >= 0L ? (scaled + half) / projected : (scaled - half) / projected;
+        return DomainMathSupport.computeDivergenceBasisPoints(measured, projected);
     }
 
     private static long roundedDivide(long numerator, long denominator) {
-        return Math.addExact(numerator, denominator / 2L) / denominator;
+        return DomainMathSupport.roundedDivide(numerator, denominator);
     }
 
     private static String buildRecalibrationMessage(

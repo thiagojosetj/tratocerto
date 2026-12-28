@@ -1097,4 +1097,83 @@ class ConsumptionHistoryReportEngineTest {
     private static LocalDate oct05(LocalDate oct03) {
         return oct03.plusDays(2L);
     }
+
+    @Test
+    void coversDomainMathBoundariesProfileIdTieBreakerAndCompleteSummaryWithoutStoreVariance() {
+        assertEquals(0L, DomainMathSupport.computeDivergenceBasisPoints(100L, 0L));
+        assertEquals(0L, DomainMathSupport.computeDivergenceBasisPoints(100L, 100L));
+        assertEquals(500L, DomainMathSupport.computeDivergenceBasisPoints(105L, 100L));
+        assertEquals(-500L, DomainMathSupport.computeDivergenceBasisPoints(95L, 100L));
+        assertEquals(2L, DomainMathSupport.roundedDivide(3L, 2L));
+
+        LocalDate nov01 = LocalDate.of(2026, 11, 1);
+        LocalDate nov05 = LocalDate.of(2026, 11, 5);
+        List<HerdEvent> herd = List.of(new HerdEvent.LotDeclared(
+                "h-tie", nov01, "lote-tie", KEY_FEED, 2, Mass.ofKilograms(300L), Mass.ZERO, EventAuthor.PRODUCER));
+
+        // Mesmo effectiveDate, mesma source e mesma version (1): profileId "p-b" vence "p-a" por ordem lexical
+        ConsumptionMetricProfile pA = new ConsumptionMetricProfile(
+                "p-a",
+                1,
+                nov01,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Regra A",
+                false,
+                MatterBasis.AS_FED,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(500L)),
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(500L)))));
+        ConsumptionMetricProfile pB = new ConsumptionMetricProfile(
+                "p-b",
+                1,
+                nov01,
+                EventAuthor.SELLER,
+                MetricSource.SELLER_METRIC,
+                "Regra B",
+                false,
+                MatterBasis.AS_FED,
+                Mass.ZERO,
+                List.of(WeightBracketRule.openEnded(
+                        Mass.ZERO,
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_000L)),
+                        IntakeFormula.FixedPerHead.fixed(Mass.ofGrams(1_000L)))));
+        ConsumptionHistoryReport tied = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov05,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "d1", KEY_FEED, nov01, Mass.ofKilograms(30L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c1", KEY_FEED, nov05, Mass.ofKilograms(22L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(pB, pA),
+                CALENDAR);
+        assertEquals(
+                "p-b",
+                tied.closedPeriods().get(0).storeProjected().appliedProfileId().orElseThrow());
+
+        // COMPLETE_MEASURED_HISTORY sem nenhuma métrica da loja usa disponibilidade no summaryNotePtBr
+        ConsumptionHistoryReport noStoreMetric = ConsumptionHistoryReportEngine.generate(
+                KEY_FEED,
+                nov05,
+                SACK_30,
+                List.of(
+                        new StockEvent.StockDelivered(
+                                "d1", KEY_FEED, nov01, Mass.ofKilograms(30L), SACK_30, EventAuthor.SELLER),
+                        new StockEvent.PhysicalInventoryCheck(
+                                "c1", KEY_FEED, nov05, Mass.ofKilograms(22L), EventAuthor.PRODUCER)),
+                herd,
+                List.of(),
+                CALENDAR);
+        assertEquals(ConsumptionReportStatus.COMPLETE_MEASURED_HISTORY, noStoreMetric.status());
+        assertTrue(noStoreMetric.summaryNotePtBr().contains("Loja: Não configurada / não aceita"));
+        assertTrue(noStoreMetric.summaryNotePtBr().contains("Cliente: Não declarada no cliente"));
+        assertEquals(
+                "Nenhuma métrica da loja ou padrão aceito cobriu integralmente os períodos medidos.",
+                noStoreMetric.storeAggregate().notePtBr());
+    }
 }
