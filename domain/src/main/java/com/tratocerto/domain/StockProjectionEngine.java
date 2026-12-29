@@ -596,7 +596,8 @@ public final class StockProjectionEngine {
                 Optional.ofNullable(profile).map(ConsumptionMetricProfile::ruleDescription),
                 Optional.ofNullable(profile).map(ConsumptionMetricProfile::version),
                 lastCheckDate,
-                reconciliation);
+                reconciliation,
+                Optional.ofNullable(profile));
     }
 
     private static String buildSummaryNote(

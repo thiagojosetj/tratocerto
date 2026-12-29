@@ -288,4 +288,36 @@ class HerdTimelineTest {
                 assertThrows(IllegalArgumentException.class, () -> lot.weightOn(LocalDate.of(2026, 11, 4)));
         assertEquals("date must not precede weightReferenceDate", dateEx.getMessage());
     }
+
+    @Test
+    void enforcesDeterministicSameDayPriorityAndEmptyStateOnEarlierDate() {
+        LocalDate nov01 = LocalDate.of(2026, 11, 1);
+        List<HerdEvent> sameDay = List.of(
+                new HerdEvent.AnimalsRemoved("rm-1", nov01, "lote-s", 2, "Venda", EventAuthor.PRODUCER),
+                new HerdEvent.AnimalsTransferred("tr-1", nov01, "lote-s", "lote-t", 7, EventAuthor.PRODUCER),
+                new HerdEvent.AnimalsAdded("ad-1", nov01, "lote-s", 6, Mass.ofKilograms(360L), EventAuthor.PRODUCER),
+                new HerdEvent.LotStockChanged("sc-1", nov01, "lote-s", CONFINAMENTO, EventAuthor.SELLER),
+                new HerdEvent.LotWeightUpdated(
+                        "wu-1", nov01, "lote-s", Mass.ofKilograms(310L), Mass.ofGrams(500L), EventAuthor.SELLER),
+                new HerdEvent.LotDeclared(
+                        "dc-t", nov01, "lote-t", PASTO_1, 3, Mass.ofKilograms(240L), Mass.ZERO, EventAuthor.PRODUCER),
+                new HerdEvent.LotDeclared(
+                        "dc-s", nov01, "lote-s", PASTO_1, 4, Mass.ofKilograms(300L), Mass.ZERO, EventAuthor.PRODUCER));
+
+        assertTrue(HerdTimeline.stateOn(nov01.minusDays(1L), sameDay).isEmpty());
+        Map<String, LotState> after = HerdTimeline.stateOn(nov01, sameDay);
+        // Ordem determinística no mesmo dia:
+        // LotDeclared (4 cab, 300 kg) -> LotStockChanged (CONFINAMENTO) -> LotWeightUpdated (310 kg, GMD 500 g)
+        // -> AnimalsAdded (+6 cab a 360 kg => 10 cab, média 340 kg) -> AnimalsTransferred (7 cab para lote-t)
+        // -> AnimalsRemoved (2 cab => lote-s com 1 cab; lote-t com 3+7=10 cab, média 310 kg).
+        LotState lotS = after.get("lote-s");
+        assertEquals(1, lotS.headCount());
+        assertEquals(CONFINAMENTO, lotS.stockKey());
+        assertEquals(Mass.ofKilograms(340L), lotS.averageWeight());
+        assertEquals(Mass.ofGrams(500L), lotS.dailyWeightGain());
+
+        LotState lotT = after.get("lote-t");
+        assertEquals(10, lotT.headCount());
+        assertEquals(Mass.ofKilograms(310L), lotT.averageWeight());
+    }
 }

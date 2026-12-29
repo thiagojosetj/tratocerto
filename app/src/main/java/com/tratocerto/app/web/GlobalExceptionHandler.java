@@ -1,7 +1,9 @@
 package com.tratocerto.app.web;
 
 import com.tratocerto.app.service.ResourceNotFoundException;
+import org.springframework.beans.InvalidPropertyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.BindException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -23,8 +25,13 @@ public class GlobalExceptionHandler {
         return "error-404";
     }
 
-    /** Retorna HTTP 400 genérico quando parâmetros de requisição são inválidos ou ausentes. */
-    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+    /** Retorna HTTP 400 genérico quando parâmetros ou payloads de formulário são inválidos ou ausentes. */
+    @ExceptionHandler({
+        MethodArgumentTypeMismatchException.class,
+        MissingServletRequestParameterException.class,
+        BindException.class,
+        InvalidPropertyException.class
+    })
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public String handleBadRequest() {
         return "error";

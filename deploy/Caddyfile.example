@@ -1,0 +1,22 @@
+# Configuração de referência do proxy reverso HTTPS (Caddy 2) — ADR-010.
+# Copie para deploy/Caddyfile e ajuste o subdomínio em TRATOCERTO_DOMAIN no arquivo deploy/.env.
+
+{$TRATOCERTO_DOMAIN} {
+    encode gzip zstd
+
+    # O Caddy 2 injeta automaticamente X-Forwarded-Proto, X-Forwarded-For e X-Forwarded-Host.
+    reverse_proxy app:8080
+
+    # Atenção: includeSubDomains aplica HSTS a todos os subdomínios sob TRATOCERTO_DOMAIN.
+    # Remova "; includeSubDomains" se houver subdomínios irmãos sem HTTPS.
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        -Server
+    }
+
+    # LGPD: logs de acesso registram IPs/URLs; mantenha rotação/retenção curta (ver logging no Compose).
+    log {
+        output stdout
+        format console
+    }
+}

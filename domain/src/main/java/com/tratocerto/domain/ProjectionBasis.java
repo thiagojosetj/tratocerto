@@ -21,7 +21,8 @@ public record ProjectionBasis(
         Optional<String> metricDescription,
         Optional<Integer> metricVersion,
         Optional<LocalDate> lastPhysicalCheckDate,
-        Optional<CheckReconciliationResult> lastReconciliation) {
+        Optional<CheckReconciliationResult> lastReconciliation,
+        Optional<ConsumptionMetricProfile> activeMetricProfile) {
 
     /** Valida que toda saída é explicitamente marcada como projeção e traz seus metadados de origem. */
     public ProjectionBasis {
@@ -45,6 +46,7 @@ public record ProjectionBasis(
         Preconditions.requireNonNull(metricVersion, "metricVersion");
         Preconditions.requireNonNull(lastPhysicalCheckDate, "lastPhysicalCheckDate");
         Preconditions.requireNonNull(lastReconciliation, "lastReconciliation");
+        Preconditions.requireNonNull(activeMetricProfile, "activeMetricProfile");
     }
 
     /**

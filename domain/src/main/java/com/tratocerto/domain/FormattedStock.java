@@ -75,7 +75,8 @@ public record FormattedStock(long wholeUnits, long remainderGrams, PackagingUnit
      * @param grams quantidade em gramas ({@code >= 0})
      * @return texto formatado (ex.: {@code "12 kg"}, {@code "12,5 kg"}, {@code "500 g"})
      */
-    static String formatGramsAsKg(long grams) {
+    public static String formatGramsAsKg(long grams) {
+        Preconditions.requireNonNegative(grams, "grams");
         if (grams < GRAMS_PER_KILOGRAM) {
             return grams + " g";
         }
