@@ -721,36 +721,6 @@ class InAppAlertEvaluatorTest {
     @Test
     void breaksAlertSortTiesByCategoryReorderDateDaysRemainingAndStockKey() {
         ReorderPolicy policy = new ReorderPolicy(5, 2);
-        InAppAlert moreDays = InAppAlertEvaluator.evaluate(
-                        new ProjectionResult(
-                                new StockKey("cli-1", "prod-1", "cocho-a"),
-                                ProjectionStatus.PROJECTED,
-                                ReorderAlertLevel.REORDER_NOW,
-                                false,
-                                Optional.of(5),
-                                Optional.of(5),
-                                Optional.of(AS_OF.plusDays(5L)),
-                                Optional.of(AS_OF.plusDays(5L)),
-                                Optional.of(AS_OF.minusDays(2L)),
-                                sampleBasis(50_000L, 5),
-                                "5 dias"),
-                        policy)
-                .orElseThrow();
-        InAppAlert fewerDays = InAppAlertEvaluator.evaluate(
-                        new ProjectionResult(
-                                new StockKey("cli-1", "prod-1", "cocho-b"),
-                                ProjectionStatus.PROJECTED,
-                                ReorderAlertLevel.REORDER_NOW,
-                                false,
-                                Optional.of(2),
-                                Optional.of(2),
-                                Optional.of(AS_OF.plusDays(2L)),
-                                Optional.of(AS_OF.plusDays(2L)),
-                                Optional.of(AS_OF.minusDays(2L)),
-                                sampleBasis(20_000L, 5),
-                                "2 dias"),
-                        policy)
-                .orElseThrow();
         InAppAlert dataPending = InAppAlertEvaluator.evaluate(
                         new ProjectionResult(
                                 new StockKey("cli-0", "prod-0", "cocho-0"),
@@ -767,7 +737,7 @@ class InAppAlertEvaluatorTest {
                         policy)
                 .orElseThrow();
 
-        // reorderDate iguais via construtor direto para isolar desempate por dias restantes
+        // reorderDate iguais para isolar desempate por dias restantes e, em seguida, por stockKey
         InAppAlert sameReorder5d = new InAppAlert(
                 new StockKey("cli-1", "prod-1", "cocho-a"),
                 InAppAlertCategory.REORDER_POINT_REACHED,
@@ -781,11 +751,11 @@ class InAppAlertEvaluatorTest {
                 Optional.of(AS_OF.plusDays(5L)),
                 Optional.of(AS_OF.plusDays(5L)),
                 Optional.of(AS_OF.minusDays(1L)),
-                moreDays.basis(),
+                sampleBasis(50_000L, 5),
                 "5d",
                 "trigger",
                 "FP-A");
-        InAppAlert sameReorder2d = new InAppAlert(
+        InAppAlert sameReorder2dB = new InAppAlert(
                 new StockKey("cli-1", "prod-1", "cocho-b"),
                 InAppAlertCategory.REORDER_POINT_REACHED,
                 ReorderAlertLevel.REORDER_NOW,
@@ -798,14 +768,30 @@ class InAppAlertEvaluatorTest {
                 Optional.of(AS_OF.plusDays(2L)),
                 Optional.of(AS_OF.plusDays(2L)),
                 Optional.of(AS_OF.minusDays(1L)),
-                fewerDays.basis(),
-                "2d",
+                sampleBasis(20_000L, 5),
+                "2d-b",
                 "trigger",
                 "FP-B");
+        InAppAlert sameReorder2dA = new InAppAlert(
+                new StockKey("cli-1", "prod-1", "cocho-a"),
+                InAppAlertCategory.REORDER_POINT_REACHED,
+                ReorderAlertLevel.REORDER_NOW,
+                ProjectionStatus.PROJECTED,
+                AS_OF,
+                policy,
+                false,
+                Optional.of(2),
+                Optional.of(2),
+                Optional.of(AS_OF.plusDays(2L)),
+                Optional.of(AS_OF.plusDays(2L)),
+                Optional.of(AS_OF.minusDays(1L)),
+                sampleBasis(20_000L, 5),
+                "2d-a",
+                "trigger",
+                "FP-A2");
 
-        List<InAppAlert> sorted = InAppAlertEvaluator.sortAlerts(List.of(dataPending, sameReorder5d, sameReorder2d));
-        assertEquals(sameReorder2d.stockKey(), sorted.get(0).stockKey());
-        assertEquals(sameReorder5d.stockKey(), sorted.get(1).stockKey());
-        assertEquals(dataPending.stockKey(), sorted.get(2).stockKey());
+        List<InAppAlert> sorted =
+                InAppAlertEvaluator.sortAlerts(List.of(dataPending, sameReorder5d, sameReorder2dB, sameReorder2dA));
+        assertEquals(List.of(sameReorder2dA, sameReorder2dB, sameReorder5d, dataPending), sorted);
     }
 }

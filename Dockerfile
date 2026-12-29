@@ -30,7 +30,8 @@ ENV TZ=America/Sao_Paulo \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
 
 WORKDIR /app
-COPY --from=builder --chown=tratocerto:tratocerto /workspace/app.jar /app/app.jar
+COPY --from=builder --chown=root:root /workspace/app.jar /app/app.jar
+RUN chmod 0444 /app/app.jar
 
 USER tratocerto:tratocerto
 

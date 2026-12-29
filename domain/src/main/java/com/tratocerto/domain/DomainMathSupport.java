@@ -23,6 +23,8 @@ final class DomainMathSupport {
         long diff = measured - projected;
         long scaled = Math.multiplyExact(diff, BASIS_POINTS_SCALE);
         long half = projected / 2L;
-        return measured > projected ? (scaled + half) / projected : (scaled - half) / projected;
+        return measured > projected
+                ? Math.addExact(scaled, half) / projected
+                : Math.subtractExact(scaled, half) / projected;
     }
 }

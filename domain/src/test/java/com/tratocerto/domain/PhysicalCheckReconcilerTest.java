@@ -405,7 +405,7 @@ class PhysicalCheckReconcilerTest {
                 nov01,
                 Mass.ofKilograms(30L),
                 new StockEvent.PhysicalInventoryCheck(
-                        "c-narrow", STOCK, nov05, Mass.ofKilograms(29L), EventAuthor.PRODUCER),
+                        "c-narrow", STOCK, nov05, Mass.ofGrams(29_500L), EventAuthor.PRODUCER),
                 List.of(),
                 List.of(new HerdEvent.LotDeclared(
                         "h-narrow",
@@ -420,7 +420,17 @@ class PhysicalCheckReconcilerTest {
                 CALENDAR);
         assertEquals(CheckReconciliationStatus.RECALIBRATED, res.status());
         ConsumptionMetricProfile recal = res.recalibratedProfile().orElseThrow();
+        // actual=500 g / projected=2000 g (0,25): 100 e 101 colapsam ambos para 25 -> guarda impõe 26
+        WeightBracketRule bracket = recal.brackets().get(0);
+        IntakeFormula.FixedPerHead watersFormula = (IntakeFormula.FixedPerHead) bracket.watersFormula();
+        assertEquals(Mass.ofGrams(25L), watersFormula.minMass());
+        assertEquals(Mass.ofGrams(26L), watersFormula.maxMass());
         var waters = recal.dailyIntakeFor(Mass.ofKilograms(300L), Season.WATERS);
-        assertTrue(waters.maxPerHead().grams() > waters.minPerHead().grams());
+        assertEquals(Mass.ofGrams(25L), waters.minPerHead());
+        assertEquals(Mass.ofGrams(26L), waters.maxPerHead());
+
+        IntakeFormula.ProportionalToWeight dryFormula = (IntakeFormula.ProportionalToWeight) bracket.dryFormula();
+        assertEquals(LiveWeightRate.ofMgPerKg(25L), dryFormula.minRate());
+        assertEquals(LiveWeightRate.ofMgPerKg(26L), dryFormula.maxRate());
     }
 }

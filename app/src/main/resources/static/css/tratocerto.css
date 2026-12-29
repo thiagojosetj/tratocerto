@@ -693,7 +693,7 @@ summary {
 }
 
 .metric-fieldset {
-    border: 1px solid #d7ddd1;
+    border: 1px solid var(--border);
     border-radius: 4px;
     margin-top: 0.75rem;
     padding: 0.75rem;

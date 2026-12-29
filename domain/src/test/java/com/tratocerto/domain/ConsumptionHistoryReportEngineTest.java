@@ -1101,10 +1101,19 @@ class ConsumptionHistoryReportEngineTest {
     @Test
     void coversDomainMathBoundariesProfileIdTieBreakerAndCompleteSummaryWithoutStoreVariance() {
         assertEquals(0L, DomainMathSupport.computeDivergenceBasisPoints(100L, 0L));
+        assertEquals(0L, DomainMathSupport.computeDivergenceBasisPoints(100L, -10L));
         assertEquals(0L, DomainMathSupport.computeDivergenceBasisPoints(100L, 100L));
         assertEquals(500L, DomainMathSupport.computeDivergenceBasisPoints(105L, 100L));
         assertEquals(-500L, DomainMathSupport.computeDivergenceBasisPoints(95L, 100L));
+        assertEquals(3L, DomainMathSupport.computeDivergenceBasisPoints(10_003L, 10_000L));
+        assertEquals(50L, DomainMathSupport.computeDivergenceBasisPoints(201L, 200L));
+        assertEquals(-50L, DomainMathSupport.computeDivergenceBasisPoints(199L, 200L));
+        assertEquals(1L, DomainMathSupport.computeDivergenceBasisPoints(20_001L, 20_000L));
+        assertEquals(-1L, DomainMathSupport.computeDivergenceBasisPoints(19_999L, 20_000L));
+        assertThrows(
+                ArithmeticException.class, () -> DomainMathSupport.computeDivergenceBasisPoints(Long.MAX_VALUE, 1L));
         assertEquals(2L, DomainMathSupport.roundedDivide(3L, 2L));
+        assertThrows(ArithmeticException.class, () -> DomainMathSupport.roundedDivide(Long.MAX_VALUE, 2L));
 
         LocalDate nov01 = LocalDate.of(2026, 11, 1);
         LocalDate nov05 = LocalDate.of(2026, 11, 5);

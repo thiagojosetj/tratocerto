@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Configurar Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -35,6 +37,12 @@ jobs:
 
       - name: Validar sintaxe POSIX dos scripts de backup e restauração
         run: sh -n scripts/backup-postgres.sh scripts/restore-postgres.sh
+
+      - name: Validar sintaxe do Docker Compose de referência
+        env:
+          TRATOCERTO_DOMAIN: ci.tratocerto.invalid
+          TRATOCERTO_DB_PASSWORD: ci-validation-placeholder
+        run: docker compose -f deploy/docker-compose.yml config -q
 
       - name: Executar portão verde obrigatório
         run: |

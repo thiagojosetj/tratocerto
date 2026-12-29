@@ -20,8 +20,13 @@ Thumbs.db
 .env.*
 !.env.example
 deploy/Caddyfile
+deploy/Caddyfile.*
+!deploy/Caddyfile.example
+backups/
 *.dump
 *.dump.sha256
+*.dump.*.tmp
+*.dump.sha256.*.tmp
 *.local.properties
 application-local.properties
 application-local.yml

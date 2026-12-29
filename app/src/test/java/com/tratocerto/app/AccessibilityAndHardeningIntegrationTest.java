@@ -63,6 +63,8 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
     private static final Pattern FORM_CONTROL_PATTERN =
             Pattern.compile("<(input|select|textarea)\\b([^>]*)>", Pattern.DOTALL);
     private static final Pattern ATTR_ID_PATTERN = Pattern.compile("\\bid=\"([^\"]+)\"");
+    private static final Pattern INLINE_STYLE_PATTERN =
+            Pattern.compile("(?:<style\\b|\\bstyle\\s*=)", Pattern.CASE_INSENSITIVE);
 
     @Autowired
     private MockMvc mockMvc;
@@ -313,8 +315,8 @@ class AccessibilityAndHardeningIntegrationTest extends AbstractPostgresIntegrati
         assertTrue(html.contains("<h1"), "Deve conter título h1");
         assertFalse(html.toLowerCase().contains("<script"), "Interface SSR deve manter zero tags <script>");
         assertFalse(
-                html.contains("style=\""),
-                "Templates SSR devem manter zero atributos style inline (CSP style-src 'self')");
+                INLINE_STYLE_PATTERN.matcher(html).find(),
+                "Templates SSR devem manter zero blocos <style> ou atributos style inline (CSP style-src 'self')");
 
         if (requireNavCurrent) {
             assertTrue(html.contains("aria-current=\"page\""), "Navegação ativa deve marcar aria-current=page");

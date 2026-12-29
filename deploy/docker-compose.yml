@@ -17,10 +17,15 @@ services:
     volumes:
       - tratocerto-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${TRATOCERTO_DB_USER:-tratocerto} -d ${TRATOCERTO_DB_NAME:-tratocerto}"]
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 10s
       timeout: 5s
       retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - internal
 
@@ -36,11 +41,16 @@ services:
         condition: service_healthy
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:nosuid,nodev,size=64m
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       TRATOCERTO_DB_URL: jdbc:postgresql://postgres:5432/${TRATOCERTO_DB_NAME:-tratocerto}
       TRATOCERTO_DB_USER: ${TRATOCERTO_DB_USER:-tratocerto}
@@ -68,6 +78,11 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - proxy
 

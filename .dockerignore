@@ -7,9 +7,14 @@
 **/.idea
 *.iml
 *.log
+backups
 *.dump
 *.dump.sha256
+*.dump.*.tmp
+*.dump.sha256.*.tmp
 deploy/.env
+deploy/Caddyfile
+deploy/Caddyfile.*
 AGENTS.md
 CLAUDE.md
 COORDENACAO.md
